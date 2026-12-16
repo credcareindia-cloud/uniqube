@@ -704,7 +704,8 @@ function BalconyEditor({ state, change }: { state: SuperState; change: Change })
 // ——— plan drawing ———
 
 const RUN_COLOUR: Record<string, string> = { LB: '#DC2626', NLB: '#2563EB' }
-const PLAN_COLOUR = { zone: '#EA580C', flagged: '#DC2626', truss: '#1D4ED8', joist: '#1D4ED8', beam: '#EA580C', suggested: '#DC2626', opening: '#7C3AED', focus: '#111827' }
+/** Truss/joist teal is deliberately off the NLB blue so framing reads apart from partition runs. */
+const PLAN_COLOUR = { zone: '#EA580C', flagged: '#DC2626', truss: '#0D9488', joist: '#0D9488', beam: '#EA580C', suggested: '#DC2626', opening: '#7C3AED', focus: '#111827' }
 
 type PlanSelection = { kind: 'run'; id: string } | { kind: 'line'; id: string } | null
 

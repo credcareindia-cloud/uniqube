@@ -15,7 +15,7 @@ export function parsePath(pathname: string): AppRoute {
   if (path === '/login') return { kind: 'login' }
   if (path === '/projects') return { kind: 'projects' }
   if (path === '/projects/new') return { kind: 'new' }
-  const match = new RegExp(`^/projects/(${ID})(?:/(foundation|structure|architecture|mep|boq|dry-cost|costing|packages|offer|rules|settings|studio|documents))?$`).exec(path)
+  const match = new RegExp(`^/projects/(${ID})(?:/(foundation|structure|architecture|mep|boq|dry-cost|costing|packages|offer|rules|settings|studio|memory|revisions|documents))?$`).exec(path)
   if (!match) return { kind: 'projects' }
   const projectId = match[1]
   const section = match[2]
@@ -30,7 +30,8 @@ export function parsePath(pathname: string): AppRoute {
   if (section === 'offer') return { kind: 'project', projectId, screen: 'share' }
   if (section === 'rules') return { kind: 'project', projectId, screen: 'rules' }
   if (section === 'settings') return { kind: 'project', projectId, screen: 'setup' }
-  if (section === 'studio') return { kind: 'project', projectId, screen: 'workspace' }
+  if (section === 'studio' || section === 'memory') return { kind: 'project', projectId, screen: 'memory' }
+  if (section === 'revisions') return { kind: 'project', projectId, screen: 'revisions' }
   if (section === 'documents') return { kind: 'project', projectId, screen: 'documents' }
   return { kind: 'project', projectId, screen: 'documents' }
 }
@@ -45,7 +46,7 @@ export function agentFrom(route: AppRoute): AgentFocus {
   return route.kind === 'project' && route.agent ? route.agent : 'foundation'
 }
 
-const ESTIMATE_SECTION = 'foundation|structure|architecture|mep|boq|dry-cost|costing|packages|offer|rules|settings|studio|documents'
+const ESTIMATE_SECTION = 'foundation|structure|architecture|mep|boq|dry-cost|costing|packages|offer|rules|settings|studio|memory|revisions|documents'
 
 export function parseEstimateLocation(pathname: string): { screen: OsScreen; agent: AgentFocus } | null {
   const path = pathname.replace(/\/+$/, '') || '/'
@@ -63,7 +64,8 @@ export function parseEstimateLocation(pathname: string): { screen: OsScreen; age
   if (section === 'offer') return { screen: 'share', agent: 'foundation' }
   if (section === 'rules') return { screen: 'rules', agent: 'foundation' }
   if (section === 'settings') return { screen: 'setup', agent: 'foundation' }
-  if (section === 'studio') return { screen: 'workspace', agent: 'foundation' }
+  if (section === 'studio' || section === 'memory') return { screen: 'memory', agent: 'foundation' }
+  if (section === 'revisions') return { screen: 'revisions', agent: 'foundation' }
   if (section === 'documents') return { screen: 'documents', agent: 'foundation' }
   return { screen: 'documents', agent: 'foundation' }
 }
@@ -78,7 +80,8 @@ export function estimateLocation(numericProjectId: string, screen: OsScreen, age
   if (screen === 'share') return `${base}/offer`
   if (screen === 'rules') return `${base}/rules`
   if (screen === 'setup') return `${base}/settings`
-  if (screen === 'workspace') return `${base}/studio`
+  if (screen === 'memory') return `${base}/memory`
+  if (screen === 'revisions') return `${base}/revisions`
   if (screen === 'guide' || screen === 'documents') return `${base}/documents`
   return base
 }
@@ -96,6 +99,7 @@ export function studioPath(screen: OsScreen, projectId: string | null, agent: Ag
   if (screen === 'share') return `${base}/offer`
   if (screen === 'rules') return `${base}/rules`
   if (screen === 'setup') return `${base}/settings`
-  if (screen === 'workspace') return `${base}/studio`
+  if (screen === 'memory') return `${base}/memory`
+  if (screen === 'revisions') return `${base}/revisions`
   return '/projects'
 }

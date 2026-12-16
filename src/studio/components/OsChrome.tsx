@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Plus, Trash2 } from 'lucide-react'
 import { SCOPE_AGENTS } from '../lib/agentScopes'
+import { useRevisionStatus } from '../lib/revisions'
 import { useSidebarMarks, type SidebarMarks } from '../lib/sidebarMarks'
 import { openSettings, useSettingsDialog } from '../lib/settingsDialog'
 import { SettingsDialogHost } from './CreateEstimatePage'
@@ -10,7 +11,7 @@ import { readIndex, refreshIndex } from '../lib/projectLibrary'
 import type { ProjectIndexItem } from '../lib/projectRecord'
 import { useAppStore } from '../store'
 
-export type OsScreen = 'projects' | 'guide' | 'create' | 'agents' | 'boq' | 'dry-cost' | 'costing' | 'packages' | 'rules' | 'share' | 'setup' | 'documents' | 'workspace'
+export type OsScreen = 'projects' | 'guide' | 'create' | 'agents' | 'boq' | 'dry-cost' | 'costing' | 'packages' | 'rules' | 'share' | 'setup' | 'documents' | 'memory' | 'revisions'
 
 export type AgentFocus = 'foundation' | 'structure' | 'architecture' | 'mep'
 
@@ -46,6 +47,7 @@ const CONTEXT: Array<{ id: OsScreen; label: string; mark: keyof SidebarMarks }> 
   { id: 'setup', label: 'Settings', mark: 'setup' },
   { id: 'packages', label: 'Packages', mark: 'packages' },
   { id: 'rules', label: 'Rules', mark: 'rules' },
+  { id: 'memory', label: 'Project memory', mark: 'memory' },
 ]
 
 const OUTPUT: Array<{ id: OsScreen; label: string; mark: keyof SidebarMarks }> = [
@@ -54,8 +56,8 @@ const OUTPUT: Array<{ id: OsScreen; label: string; mark: keyof SidebarMarks }> =
 ]
 
 const VERIFICATION: Array<{ id: OsScreen; label: string; mark: keyof SidebarMarks }> = [
-  { id: 'workspace', label: 'Estimation Agent', mark: 'workspace' },
   { id: 'share', label: 'Offer', mark: 'share' },
+  { id: 'revisions', label: 'Revisions', mark: 'revisions' },
 ]
 
 export function ProjectSwitcher({
@@ -282,6 +284,7 @@ export function OsShell({
   const railRef = useRef<HTMLDivElement>(null)
   const [railLine, setRailLine] = useState<{ top: number; height: number; left: number } | null>(null)
   const marks = useSidebarMarks(projectId)
+  const revision = useRevisionStatus(projectId && active !== 'projects' ? projectId : null)
   const settingsDialog = useSettingsDialog()
   const docsReading = useAppStore((s) => s.documents.some((doc) => doc.status === 'reading'))
   const lockNav = docsReading
@@ -343,6 +346,23 @@ export function OsShell({
           <div className="est-project" title={projectName.trim() || 'Project'}>
             <span className="est-project__name">{projectName.trim() || 'Project'}</span>
           </div>
+        )}
+        {inside && revision?.working && (
+          <button
+            type="button"
+            className={clsx('est-rev', revision.working.changed && 'is-changed')}
+            title={
+              revision.working.baseLabel
+                ? revision.working.changed
+                  ? `Changed since ${revision.working.baseLabel}`
+                  : `Same as ${revision.working.baseLabel}`
+                : 'Not saved as a revision yet'
+            }
+            onClick={() => onNavigate('revisions')}
+          >
+            {revision.working.baseLabel ?? 'No revision'}
+            {revision.working.baseLabel && revision.working.changed ? ' · edited' : ''}
+          </button>
         )}
         {active === 'projects' && onNewProject && (
           <button type="button" className="est-primary" onClick={onNewProject}>

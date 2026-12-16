@@ -27,8 +27,10 @@ import type { ProjectRecord } from './lib/projectRecord'
 import { COMPONENTS } from './lib/projectCatalog'
 import {
   buildSeedPriceSheet,
+  filledPriceSheet,
   loadPriceSheet,
   savePriceSheet,
+  patchPriceSheet,
 } from './lib/priceSheet'
 import { buildEstimationContext } from './lib/estimationContext'
 import { buildAiRulesBlock, buildRulesReference } from './lib/rulesContext'
@@ -37,7 +39,6 @@ import {
   emptyProjectContext,
   floorsFromCount,
   linesForMeasurement,
-  withElementRates,
   type Quantities,
 } from './lib/elements'
 import { buildEstimate, nextRevisionLabel, revisionFromEstimate } from './lib/estimate'
@@ -328,7 +329,7 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
   projectId: null,
   setupWizard: idleWizard(),
   stageView: 'takeoff' as StageView,
-  priceSheet: withElementRates(loadPriceSheet()),
+  priceSheet: loadPriceSheet(),
   openaiFileId: null as string | null,
   chatPage: null,
   chatLineIds: [] as string[],
@@ -1236,6 +1237,12 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
       documents.find((doc) => doc.analysis) ??
       null
     const firstResume = resume[0]
+    const priceSheet = filledPriceSheet(record.priceSheet)
+    const lines = relinkLines(record.lines, record.measurements, {
+      projectContext: record.projectContext,
+      pageScales: record.pageScales,
+      priceSheet,
+    })
     set({
       projectId: record.id,
       status: firstResume ? 'analyzing' : record.status === 'analyzing' ? 'ready' : record.status,
@@ -1245,7 +1252,7 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
       analysis: active?.analysis ?? null,
       documents,
       drawingScale: record.drawingScale,
-      lines: record.lines,
+      lines,
       tabs: record.tabs.length ? record.tabs : [CANVAS_TAB],
       activeTabId: record.tabs.some((tab) => tab.id === record.activeTabId) ? record.activeTabId : 'canvas',
       agentBusy: false,
@@ -1261,7 +1268,7 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
           : record.stageView === 'measure' && record.measureTarget
             ? 'measure'
             : 'takeoff',
-      priceSheet: withElementRates(record.priceSheet.length ? record.priceSheet : buildSeedPriceSheet()),
+      priceSheet,
       openaiFileId: null,
       chatPage: null,
       chatLineIds: [],
@@ -1349,7 +1356,7 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
         // A person typing a new rate is a review of that rate today.
         return patch.unitPrice != null && patch.unitPrice !== r.unitPrice && patch.status == null ? markVerified(next, patch.rateSource) : next
       })
-      savePriceSheet(priceSheet)
+      patchPriceSheet(priceSheet.filter((r) => r.id === id))
       return { priceSheet }
     }),
 
@@ -1357,7 +1364,7 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
     set((s) => {
       const pick = new Set(ids)
       const priceSheet = s.priceSheet.map((r) => (pick.has(r.id) && r.unitPrice > 0 ? markVerified(r, source) : r))
-      savePriceSheet(priceSheet)
+      patchPriceSheet(priceSheet.filter((r) => pick.has(r.id)))
       return { priceSheet }
     }),
 
@@ -1378,19 +1385,19 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
         notes: '',
       }
       const priceSheet = [...s.priceSheet, row]
-      savePriceSheet(priceSheet)
+      patchPriceSheet([row])
       return { priceSheet }
     }),
 
   removePriceRow: (id) =>
     set((s) => {
       const priceSheet = s.priceSheet.filter((r) => r.id !== id)
-      savePriceSheet(priceSheet)
+      patchPriceSheet([], [id])
       return { priceSheet }
     }),
 
   resetPriceSheet: () => {
-    const priceSheet = withElementRates(buildSeedPriceSheet())
+    const priceSheet = buildSeedPriceSheet()
     savePriceSheet(priceSheet)
     set({ priceSheet })
   },

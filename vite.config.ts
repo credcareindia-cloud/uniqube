@@ -36,7 +36,18 @@ export default defineConfig({
         ws: true,
         secure: false,
       },
-    }
+    },
+  },
+  // Same proxy for `vite preview` so Cloudflare tunnels can reach the API.
+  preview: {
+    port: 3010,
+    host: true,
+    allowedHosts: true,
+    proxy: {
+      '/qr': { target: 'http://localhost:4000', changeOrigin: true, secure: false },
+      '/api': { target: 'http://localhost:4000', changeOrigin: true, secure: false },
+      '/socket.io': { target: 'http://localhost:4000', changeOrigin: true, ws: true, secure: false },
+    },
   },
   build: {
     // Skip type checking during build for faster builds

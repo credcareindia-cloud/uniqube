@@ -1,7 +1,7 @@
 import { CANVAS_TAB } from '../types'
 import type { Commercials, DocumentAnalysis, EstimateRevision, Measurement, PageAnalysis, PageScale, ProjectContext } from '../types'
-import { buildSeedPriceSheet } from './priceSheet'
-import { ELEMENTS, defaultCommercials, emptyProjectContext, withElementRates } from './elements'
+import { buildSeedPriceSheet, filledPriceSheet } from './priceSheet'
+import { ELEMENTS, defaultCommercials, emptyProjectContext } from './elements'
 import { useAppStore } from '../store'
 import { apiFetch, apiJson } from './api'
 import {
@@ -37,6 +37,34 @@ let chain: Promise<void> = Promise.resolve()
 const savedFileSizes = new Map<string, number>()
 const persistListeners = new Set<(error: string | null) => void>()
 let lastError: string | null = null
+/** Server version of the open project. Saves are refused when someone else (often an AI agent) saved since. */
+let activeVersion: number | null = null
+const loadedVersions = new Map<string, number>()
+let saving = 0
+const savedListeners = new Set<(version: number) => void>()
+const remoteListeners = new Set<(changedBy: string | null) => void>()
+
+class ConflictError extends Error {
+  constructor(readonly changedBy: string | null) {
+    super('This estimate was changed elsewhere')
+  }
+}
+
+/** Called after each successful save of the open project, with the new server version. */
+export function onSaved(fn: (version: number) => void) {
+  savedListeners.add(fn)
+  return () => savedListeners.delete(fn)
+}
+
+/** Called when the open project was reloaded because someone else changed it. */
+export function onRemoteChange(fn: (changedBy: string | null) => void) {
+  remoteListeners.add(fn)
+  return () => remoteListeners.delete(fn)
+}
+
+export function currentVersion(): number | null {
+  return activeVersion
+}
 
 function notify(error: string | null) {
   lastError = error
@@ -197,7 +225,7 @@ function normalizeContext(value: unknown): ProjectContext {
         ;(commercials as unknown as Record<string, number>)[key] = value
       } else if (typeof defaults[key] === 'boolean' && typeof value === 'boolean') {
         ;(commercials as unknown as Record<string, boolean>)[key] = value
-      } else if (typeof defaults[key] === 'string' && typeof value === 'string') {
+      } else if (typeof defaults[key] === 'string' && typeof value === 'string' && value) {
         ;(commercials as unknown as Record<string, string>)[key] = value
       }
     }
@@ -215,6 +243,8 @@ function normalizeContext(value: unknown): ProjectContext {
     consultant: typeof row.consultant === 'string' ? row.consultant : '',
     projectNumber: typeof row.projectNumber === 'string' ? row.projectNumber : '',
     commercials,
+    jobInputs: { ...base.jobInputs!, ...(row.jobInputs && typeof row.jobInputs === 'object' ? row.jobInputs : {}) },
+    measured: row.measured && typeof row.measured === 'object' ? row.measured : null,
   }
 }
 
@@ -252,16 +282,26 @@ function normalizeScales(value: unknown): Record<string, PageScale> {
 
 async function putStored(record: ProjectRecord, documents: SnapshotDocument[]) {
   const fileIds = documents.filter((doc) => doc.file && doc.file.size > 0).map((doc) => doc.id)
-  const saved = await apiJson<{ ok: boolean; missingFileIds?: string[] }>(`/api/projects/${record.id}`, {
+  const isActive = record.id === activeId
+  const res = await apiFetch(`/api/projects/${record.id}`, {
     method: 'PUT',
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       name: record.name,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
       body: JSON.parse(JSON.stringify(bodyOf(record, documents))),
       fileIds,
+      ...(isActive && activeVersion != null ? { baseVersion: activeVersion } : {}),
     }),
   })
+  const saved = (await res.json().catch(() => ({}))) as { error?: string; missingFileIds?: string[]; version?: number; changedBy?: string | null }
+  if (res.status === 409) throw new ConflictError(saved.changedBy ?? null)
+  if (!res.ok) throw new Error(saved.error || res.statusText || 'Could not save this project')
+  if (typeof saved.version === 'number') {
+    loadedVersions.set(record.id, saved.version)
+    if (isActive) activeVersion = saved.version
+  }
   for (const id of saved.missingFileIds ?? []) savedFileSizes.delete(fileKey(record.id, id))
 }
 
@@ -287,7 +327,8 @@ async function persistRecord(record: ProjectRecord) {
   try {
     await putStored(record, record.documents)
     await writeFiles(record.id, record.documents)
-  } catch {
+  } catch (error) {
+    if (error instanceof ConflictError) throw error
     const slimDocs = record.documents.map((doc) => ({
       ...doc,
       analysis: doc.analysis ? stripAnalysisImages(doc.analysis) : null,
@@ -415,7 +456,7 @@ function recordFrom(id: string, name: string, createdAt: string, updatedAt: stri
     lines: Array.isArray(body.lines) ? body.lines : [],
     tabs: Array.isArray(body.tabs) && body.tabs.length ? body.tabs : [CANVAS_TAB],
     activeTabId: body.activeTabId || 'canvas',
-    priceSheet: withElementRates(Array.isArray(body.priceSheet) ? body.priceSheet : buildSeedPriceSheet()),
+    priceSheet: filledPriceSheet(Array.isArray(body.priceSheet) ? body.priceSheet : null),
     stageView:
       body.stageView === 'pricing' || body.stageView === 'measure' || body.stageView === 'summary' ? body.stageView : 'takeoff',
     status: body.status || 'idle',
@@ -434,19 +475,24 @@ function recordFrom(id: string, name: string, createdAt: string, updatedAt: stri
   }
 }
 
-export async function loadProject(id: string): Promise<ProjectRecord | null> {
-  let stored: { id: string; name: string; createdAt: string; updatedAt: string; body: StoredBody; files: Array<{ docId: string; size: number }> }
+/** `reuse` holds drawings already in memory, so a reload does not download unchanged PDFs again. */
+export async function loadProject(id: string, reuse?: Map<string, Blob>): Promise<ProjectRecord | null> {
+  let stored: { id: string; name: string; createdAt: string; updatedAt: string; body: StoredBody; files: Array<{ docId: string; size: number }>; version?: number }
   try {
     stored = await apiJson(`/api/projects/${id}`)
   } catch (error) {
     if (error instanceof Error && /not found/i.test(error.message)) return null
     throw error
   }
+  loadedVersions.set(id, Number(stored.version ?? 0))
   const documents: SnapshotDocument[] = []
   for (const doc of stored.body.documents ?? []) {
     const meta = stored.files.find((file) => file.docId === doc.id)
     let file: Blob | null = null
-    if (meta) {
+    const kept = reuse?.get(doc.id)
+    if (meta && kept && kept.size === meta.size) {
+      file = kept
+    } else if (meta) {
       const res = await apiFetch(`/api/projects/${id}/files/${doc.id}`)
       if (res.ok) {
         file = await res.blob()
@@ -507,7 +553,7 @@ export async function ensureProject(id: string, name: string): Promise<ProjectRe
     tabs: [CANVAS_TAB],
     activeTabId: 'canvas',
     stageView: 'takeoff',
-    priceSheet: withElementRates(buildSeedPriceSheet()),
+    priceSheet: buildSeedPriceSheet(),
     status: 'idle',
     statusMessage: 'Drop a client drawing PDF to begin',
     activeDocumentId: null,
@@ -546,7 +592,7 @@ export async function createProject(name: string): Promise<ProjectRecord> {
     tabs: [CANVAS_TAB],
     activeTabId: 'canvas',
     stageView: 'takeoff',
-    priceSheet: withElementRates(buildSeedPriceSheet()),
+    priceSheet: buildSeedPriceSheet(),
     status: 'idle',
     statusMessage: 'Drop a client drawing PDF to begin',
     activeDocumentId: null,
@@ -574,6 +620,7 @@ export async function deleteProject(id: string) {
 
 export function beginSession(record: ProjectRecord) {
   activeId = record.id
+  activeVersion = loadedVersions.get(record.id) ?? null
   activeCreatedAt = record.createdAt
   activeName = record.name
   chatBuffer = normalizeChat(record.chat)
@@ -581,6 +628,7 @@ export function beginSession(record: ProjectRecord) {
 
 export function endSession() {
   activeId = null
+  activeVersion = null
   activeCreatedAt = ''
   activeName = ''
   chatBuffer = emptyChat()
@@ -649,12 +697,70 @@ async function writeActive() {
   if (writeDepth > 0 || !activeId) return
   const record = captureRecord()
   if (!record || record.id !== activeId) return
+  saving += 1
   try {
     await persistRecord(record)
     activeName = record.name
     notify(null)
+    if (activeVersion != null) savedListeners.forEach((fn) => fn(activeVersion!))
   } catch (error) {
-    notify(error instanceof Error ? error.message : 'Could not save this project')
+    if (error instanceof ConflictError) await reloadActive(error.changedBy).catch(() => notify('Could not load the latest version of this estimate'))
+    else notify(error instanceof Error ? error.message : 'Could not save this project')
+  } finally {
+    saving -= 1
+  }
+}
+
+/** Replace the open project with the saved one after someone else changed it. */
+async function reloadActive(changedBy: string | null) {
+  const id = activeId
+  if (!id) return
+  const reuse = new Map<string, Blob>()
+  for (const doc of useAppStore.getState().documents) if (doc.file && doc.file.size > 0) reuse.set(doc.id, doc.file)
+  const record = await loadProject(id, reuse)
+  if (!record || activeId !== id) return
+  suspendWrites()
+  try {
+    activeVersion = loadedVersions.get(id) ?? activeVersion
+    useAppStore.getState().applyProject(record)
+  } finally {
+    resumeWrites()
+  }
+  remoteListeners.forEach((fn) => fn(changedBy))
+}
+
+/**
+ * Poll the server while the tab is visible. A newer version (an agent or a colleague saved) is
+ * loaded when this tab has nothing waiting to save; `onStale` fires when the published estimate
+ * is behind (an engine was re-run) so the caller can publish fresh figures.
+ */
+export function watchRemoteChanges(onStale: () => void, everyMs = 6000) {
+  let busy = false
+  const tick = async () => {
+    const id = activeId
+    if (busy || !id || document.visibilityState !== 'visible') return
+    busy = true
+    try {
+      const remote = await apiJson<{ version: number; changedBy: string | null; snapshotStale?: boolean }>(`/api/projects/${id}/version`)
+      if (activeId !== id) return
+      const idle = timer == null && saving === 0 && writeDepth === 0
+      if (activeVersion != null && remote.version > activeVersion) {
+        if (idle) await reloadActive(remote.changedBy)
+      } else if (remote.snapshotStale) {
+        onStale()
+      }
+    } catch {
+      /* offline or signed out: try again next tick */
+    } finally {
+      busy = false
+    }
+  }
+  const handle = window.setInterval(() => void tick(), everyMs)
+  const onVisible = () => void tick()
+  document.addEventListener('visibilitychange', onVisible)
+  return () => {
+    window.clearInterval(handle)
+    document.removeEventListener('visibilitychange', onVisible)
   }
 }
 

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FileSpreadsheet } from 'lucide-react'
 import { useAppStore } from '../store'
+import { matchScheduleRate, money, pricedAmount } from '../lib/boqPricing'
+import type { PriceSheetRow } from '../types'
 import { roundedBoq } from '../lib/foundation/engine'
 import { foundationTypeName } from '../lib/foundation/rules'
 import { loadEngineState, type EngineState } from '../lib/foundation/run'
@@ -35,6 +37,16 @@ function qtyText(value: number | null | undefined, unit: string) {
 function wasteText(pct: number | null | undefined) {
   if (pct == null || !Number.isFinite(pct) || pct <= 0 || pct > 40) return null
   return `incl. ${pct}% waste`
+}
+
+function pricedLine(sheet: PriceSheetRow[], description: string, unit: string, qty: number | null | undefined) {
+  const row = matchScheduleRate(sheet, description, unit)
+  const amount = pricedAmount(qty, row)
+  return {
+    rate: row ? money(row.unitPrice) : '—',
+    amount: money(amount),
+    title: row ? `${row.materialLabel} / ${row.variantLabel} · ${row.currency}/${row.unit}` : 'No price-sheet match',
+  }
 }
 
 function StatusPill({ tone, children }: { tone: 'ok' | 'warn' | 'muted'; children: string }) {
@@ -113,6 +125,7 @@ export function BoqPage({ projectId }: { projectId: string }) {
   const client = useAppStore((s) => s.projectContext.client)
   const location = useAppStore((s) => s.projectContext.location)
   const buildingType = useAppStore((s) => s.projectContext.buildingType)
+  const priceSheet = useAppStore((s) => s.priceSheet)
 
   const [engine, setEngine] = useState<EngineState | null>(null)
   const [superState, setSuperState] = useState<SuperState | null>(null)
@@ -230,7 +243,7 @@ export function BoqPage({ projectId }: { projectId: string }) {
           </div>
         </dl>
         <p className="boq-doc__lede">
-          Quantities only. Missing inputs stay blank. Calculation notes sit behind each line as a hover tip — they are not part of the issued sheet.
+          Quantities × the Hamriyah price sheet (direct AED). Selling price with markups sits on Costing and Offer. Calculation notes sit behind each line as a hover tip.
         </p>
       </header>
 
@@ -267,13 +280,16 @@ export function BoqPage({ projectId }: { projectId: string }) {
                     { key: 'net', label: 'Net', align: 'right', width: '96px' },
                     { key: 'gross', label: 'Gross', align: 'right', width: '110px' },
                     { key: 'unit', label: 'Unit', width: '64px' },
+                    { key: 'rate', label: 'Rate', align: 'right', width: '88px' },
+                    { key: 'amount', label: 'Amount', align: 'right', width: '104px' },
                   ]}
                   rows={sectionRows.map((row: QuantityLine) => {
                     const waste = wasteText(row.wastePct)
                     const basis = cleanBasis(row.basis)
+                    const priced = pricedLine(priceSheet, row.description, row.unit, row.grossQty)
                     return {
                       key: row.id,
-                      title: basis || undefined,
+                      title: [basis, priced.title].filter(Boolean).join(' · ') || undefined,
                       cells: {
                         code: <span className="boq-doc__code">{row.boqCode}</span>,
                         description: (
@@ -285,6 +301,8 @@ export function BoqPage({ projectId }: { projectId: string }) {
                         net: qtyText(row.netQty, row.unit),
                         gross: qtyText(row.grossQty, row.unit),
                         unit: unitLabel(row.unit),
+                        rate: priced.rate,
+                        amount: priced.amount,
                       },
                     }
                   })}
@@ -328,12 +346,15 @@ export function BoqPage({ projectId }: { projectId: string }) {
                     { key: 'description', label: 'Description' },
                     { key: 'qty', label: 'Qty', align: 'right', width: '96px' },
                     { key: 'unit', label: 'Unit', width: '64px' },
+                    { key: 'rate', label: 'Rate', align: 'right', width: '88px' },
+                    { key: 'amount', label: 'Amount', align: 'right', width: '104px' },
                   ]}
                   rows={groupRows.map((row) => {
                     const basis = cleanBasis([row.lgsSection, row.basis].filter(Boolean).join(' · '))
+                    const priced = pricedLine(priceSheet, row.description, row.unit, row.qty)
                     return {
                       key: row.id,
-                      title: basis || undefined,
+                      title: [basis, priced.title].filter(Boolean).join(' · ') || undefined,
                       cells: {
                         code: <span className="boq-doc__code">{row.code}</span>,
                         description: (
@@ -344,6 +365,8 @@ export function BoqPage({ projectId }: { projectId: string }) {
                         ),
                         qty: qtyText(row.qty, row.unit),
                         unit: unitLabel(row.unit),
+                        rate: priced.rate,
+                        amount: priced.amount,
                       },
                     }
                   })}
@@ -386,21 +409,28 @@ export function BoqPage({ projectId }: { projectId: string }) {
                     { key: 'description', label: 'Description' },
                     { key: 'qty', label: 'Qty', align: 'right', width: '96px' },
                     { key: 'unit', label: 'Unit', width: '64px' },
+                    { key: 'rate', label: 'Rate', align: 'right', width: '88px' },
+                    { key: 'amount', label: 'Amount', align: 'right', width: '104px' },
                   ]}
-                  rows={lines.map((line) => ({
-                    key: line.code,
-                    title: cleanBasis(line.basis) || undefined,
-                    cells: {
-                      code: <span className="boq-doc__code">{line.code}</span>,
-                      description: (
-                        <div className="boq-doc__desc">
-                          <strong>{line.description}</strong>
-                        </div>
-                      ),
-                      qty: qtyText(line.qty, line.unit),
-                      unit: unitLabel(line.unit),
-                    },
-                  }))}
+                  rows={lines.map((line) => {
+                    const priced = pricedLine(priceSheet, line.description, line.unit, line.qty)
+                    return {
+                      key: line.code,
+                      title: [cleanBasis(line.basis), priced.title].filter(Boolean).join(' · ') || undefined,
+                      cells: {
+                        code: <span className="boq-doc__code">{line.code}</span>,
+                        description: (
+                          <div className="boq-doc__desc">
+                            <strong>{line.description}</strong>
+                          </div>
+                        ),
+                        qty: qtyText(line.qty, line.unit),
+                        unit: unitLabel(line.unit),
+                        rate: priced.rate,
+                        amount: priced.amount,
+                      },
+                    }
+                  })}
                 />
               )
             })
@@ -435,23 +465,30 @@ export function BoqPage({ projectId }: { projectId: string }) {
                     { key: 'extra', label: 'Extra', align: 'right', width: '84px' },
                     { key: 'final', label: 'Final', align: 'right', width: '84px' },
                     { key: 'unit', label: 'Unit', width: '64px' },
+                    { key: 'rate', label: 'Rate', align: 'right', width: '88px' },
+                    { key: 'amount', label: 'Amount', align: 'right', width: '104px' },
                   ]}
-                  rows={moduleRows.map((line) => ({
-                    key: line.code,
-                    title: cleanBasis(line.basis) || undefined,
-                    cells: {
-                      code: <span className="boq-doc__code">{line.code}</span>,
-                      description: (
-                        <div className="boq-doc__desc">
-                          <strong>{line.description}</strong>
-                        </div>
-                      ),
-                      base: qtyText(line.base, line.unit),
-                      extra: qtyText(line.extra, line.unit),
-                      final: qtyText(line.final, line.unit),
-                      unit: unitLabel(line.unit),
-                    },
-                  }))}
+                  rows={moduleRows.map((line) => {
+                    const priced = pricedLine(priceSheet, line.description, line.unit, line.final)
+                    return {
+                      key: line.code,
+                      title: [cleanBasis(line.basis), priced.title].filter(Boolean).join(' · ') || undefined,
+                      cells: {
+                        code: <span className="boq-doc__code">{line.code}</span>,
+                        description: (
+                          <div className="boq-doc__desc">
+                            <strong>{line.description}</strong>
+                          </div>
+                        ),
+                        base: qtyText(line.base, line.unit),
+                        extra: qtyText(line.extra, line.unit),
+                        final: qtyText(line.final, line.unit),
+                        unit: unitLabel(line.unit),
+                        rate: priced.rate,
+                        amount: priced.amount,
+                      },
+                    }
+                  })}
                 />
               )
             })

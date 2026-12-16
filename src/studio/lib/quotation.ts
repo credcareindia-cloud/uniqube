@@ -102,6 +102,36 @@ export type ShareQuotation = {
   approver: string
   foundationNote: string
   fileSlug: string
+  /** Letter text from an offer draft, in place of the standard opening paragraph. */
+  coverNote?: string
+  /** Payment terms from an offer draft, in place of the standard terms. */
+  paymentTerms?: string[]
+  /** Clarifications from an offer draft, added after the standard terms. */
+  extraTerms?: string[]
+}
+
+/** What an offer draft (written by a person or an AI agent) can change on the generated offer. */
+export interface OfferDraftContent {
+  subject?: string
+  coverNote?: string
+  validUntil?: string
+  paymentTerms?: string[]
+  inclusions?: Array<{ description: string; included: boolean }>
+  extraTerms?: string[]
+}
+
+export function withDraft(quote: ShareQuotation, draft: OfferDraftContent | null): ShareQuotation {
+  if (!draft) return quote
+  const valid = draft.validUntil ? new Date(draft.validUntil) : null
+  return {
+    ...quote,
+    subject: draft.subject?.trim() || quote.subject,
+    validUntil: valid && Number.isFinite(valid.getTime()) ? stamp(valid.toISOString()) : quote.validUntil,
+    inclusions: draft.inclusions?.length ? draft.inclusions : quote.inclusions,
+    coverNote: draft.coverNote?.trim() || undefined,
+    paymentTerms: draft.paymentTerms?.length ? draft.paymentTerms : undefined,
+    extraTerms: draft.extraTerms?.length ? draft.extraTerms : undefined,
+  }
 }
 
 function money(value: number) {
@@ -338,6 +368,7 @@ export function quotationInnerHtml(quote: ShareQuotation, logoSrc = '/UniQube_Lo
     `Steel and aluminium are priced at rates checked on ${quote.ratesDate}. If mill or LME prices move by more than 5% before order confirmation, the steel and aluminium portion will be adjusted by the same percentage.`,
     'Variations are valued at the schedule of rates in this offer, adjusted pro rata for quantity.',
     'VAT is excluded.',
+    ...(quote.extraTerms ?? []),
   ]
   const scope = [
     ['Superstructure – phased execution', 'Our scope includes installation of all load-bearing walls, floor truss, and external cement boards.'],
@@ -364,8 +395,10 @@ export function quotationInnerHtml(quote: ShareQuotation, logoSrc = '/UniQube_Lo
     <p>To: ${esc(quote.to)}</p>
     <p>Project: ${esc(quote.project)}</p>
     <p>Subject: ${esc(quote.subject)}</p>
-    <p>Dear Sir,</p>
-    <p>We are pleased to submit this proposal for ${esc(quote.building)} for the project${place}. This document outlines the scope of work, estimated costs, and terms for the project. We are committed to delivering the highest quality service and ensuring a successful outcome for your project.</p>
+    ${quote.coverNote
+      ? quote.coverNote.split(/\n{2,}/).map((para) => `<p>${esc(para.trim()).replace(/\n/g, '<br>')}</p>`).join('')
+      : `<p>Dear Sir,</p>
+    <p>We are pleased to submit this proposal for ${esc(quote.building)} for the project${place}. This document outlines the scope of work, estimated costs, and terms for the project. We are committed to delivering the highest quality service and ensuring a successful outcome for your project.</p>`}
     ${quote.total == null ? '<p><strong>TOTAL AMOUNT (EXCLUDING VAT): not stated. Measured lines below have no selling rate on this estimate.</strong></p>' : `<p><strong>TOTAL AMOUNT (EXCLUDING VAT)-: ${esc(quote.currency)}. ${esc(money(quote.total))}</strong></p>`}
     <p class="sign">Yours Faithfully</p>
     <p class="sign-name">Arbab Khan<br>CEO</p>
@@ -390,7 +423,7 @@ export function quotationInnerHtml(quote: ShareQuotation, logoSrc = '/UniQube_Lo
       <tbody>${quote.schedule.map((r) => `<tr><td>${esc(r.system)}</td><td>${esc(r.unit)}</td><td class="num">${esc(money(r.rate))}</td><td>${esc(r.basis)}</td></tr>`).join('')}</tbody>
     </table>` : ''}
     <h2>3. Payment Terms</h2>
-    <ul>${PAYMENT_TERMS.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>
+    <ul>${(quote.paymentTerms ?? PAYMENT_TERMS).map((line) => `<li>${esc(line)}</li>`).join('')}</ul>
     <h2>4. Terms and Conditions</h2>
     ${terms.map((line) => `<p>${esc(line)}</p>`).join('')}
     ${scope.map(([title, line]) => `${title ? `<p><strong>${esc(title)}</strong></p>` : ''}<p>${esc(line)}</p>`).join('')}

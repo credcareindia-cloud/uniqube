@@ -461,6 +461,10 @@ export function systemLabel(id: SystemId | string): string {
 /** Square feet per square metre; UNIQUBE sheets bill boards per sqft. */
 export const SQFT_PER_M2 = 10.7639
 
+/** Date the Hamriyah estimator data sheet was last issued as a live schedule. */
+export const RATE_SCHEDULE_DATE = '2026-11-10'
+export const RATE_SCHEDULE_SOURCE = 'UNIQUBE Hamriyah estimator data sheet'
+
 /**
  * UNIQUBE rate library. Direct rates in AED per unit = material + fabrication/installation labour,
  * taken from the estimator Data Sheet (material AED/m², labour AED/sqft × 10.7639). Markups are
@@ -555,7 +559,12 @@ function rate(
   materialCost: number,
   labourCost: number,
 ): PriceSheetRow {
-  const discipline = componentId.includes('substructure') || componentId.includes('superstructure') || componentId.includes('steel') ? 'struct' : 'arch'
+  const discipline =
+    componentId.includes('mep') || variantId === 'panel'
+      ? 'mep'
+      : componentId.includes('substructure') || componentId.includes('superstructure') || componentId.includes('steel')
+        ? 'struct'
+        : 'arch'
   const installing = /openings|railing|additional|substructure|superstructure|hrs/.test(componentId + variantId)
   return {
     id: `${componentId}__${materialId}__${variantId}`,
@@ -572,9 +581,10 @@ function rate(
     fabCost: installing ? 0 : round2(labourCost),
     installCost: installing ? round2(labourCost) : 0,
     currency: 'AED',
-    notes: 'UNIQUBE direct rate (material + labour) from the estimator data sheet. Markups are applied in the summary.',
-    status: 'listed',
-    rateSource: 'UNIQUBE estimator data sheet',
+    notes: 'UNIQUBE direct rate (material + labour) from the Hamriyah estimator data sheet. Markups are applied in Costing and Offer. Edit any figure to stamp a new check.',
+    status: 'verified',
+    rateDate: RATE_SCHEDULE_DATE,
+    rateSource: RATE_SCHEDULE_SOURCE,
   }
 }
 
@@ -582,11 +592,12 @@ function round2(value: number) {
   return Math.round(value * 100) / 100
 }
 
-/** Append the element rates a sheet is missing, keyed by row id. */
+/** Drop catalog placeholders and put UNIQUBE library rows first so layer matching hits a real rate. */
 export function withElementRates(rows: PriceSheetRow[]): PriceSheetRow[] {
-  const have = new Set(rows.map((row) => row.id))
+  const kept = rows.filter((row) => row.status !== 'seed')
+  const have = new Set(kept.map((row) => row.id))
   const missing = ELEMENT_RATE_SEEDS.filter((row) => !have.has(row.id))
-  return missing.length ? [...rows, ...missing] : rows
+  return missing.length || kept.length !== rows.length ? [...missing, ...kept] : rows
 }
 
 /** UNIQUBE commercial defaults as used on the Zuha Island estimates. */
@@ -626,7 +637,7 @@ export function defaultCommercials(): Commercials {
     includeMep: true,
     importedMaterialPct: 100,
     labourDayRate: 160,
-    ratesReviewedAt: '',
+    ratesReviewedAt: RATE_SCHEDULE_DATE,
   }
 }
 
@@ -733,11 +744,15 @@ export function rateForLayer(
     if (picked) return picked
   }
   const queries = [seed?.rateQuery, layer.name].filter((item): item is string => Boolean(item))
+  const library = priceSheet.filter((row) => row.componentId.startsWith('uniqube-'))
+  const rest = priceSheet.filter((row) => !row.componentId.startsWith('uniqube-'))
   for (const query of queries) {
-    const hit = priceSheet.find((row) =>
-      wordsMatch(`${row.componentLabel} ${row.materialLabel} ${row.variantLabel}`, query),
-    )
-    if (hit) return hit
+    for (const pool of [library, rest]) {
+      const hit = pool.find((row) =>
+        wordsMatch(`${row.componentLabel} ${row.materialLabel} ${row.variantLabel}`, query),
+      )
+      if (hit) return hit
+    }
   }
   return null
 }
@@ -750,6 +765,7 @@ export function rateForElement(priceSheet: PriceSheetRow[], element: ElementDef,
   }
   return (
     priceSheet.find((row) => row.componentId === element.componentId && row.materialId === element.id) ??
+    priceSheet.find((row) => row.componentId.startsWith('uniqube-') && wordsMatch(`${row.componentLabel} ${row.materialLabel} ${row.variantLabel}`, element.label)) ??
     priceSheet.find((row) => wordsMatch(`${row.componentLabel} ${row.materialLabel}`, element.label)) ??
     null
   )

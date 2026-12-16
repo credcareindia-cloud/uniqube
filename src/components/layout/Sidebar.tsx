@@ -6,13 +6,11 @@ import {
   Settings,
   LogOut,
   ChevronDown,
-  Box,
   Calculator,
   Activity,
   Calendar,
   CheckCircle2,
   Ban,
-  FileSpreadsheet,
   DraftingCompass,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -41,21 +39,14 @@ export function Sidebar() {
   const onProjects = location.pathname.startsWith('/projects')
   const onEstimation =
     location.pathname.startsWith('/estimation') || location.pathname.startsWith('/requests')
-  const onModeling = location.pathname.startsWith('/modeling')
-  const onFinalQuotation = location.pathname.startsWith('/modeling/final-quotation')
   const onSettings = location.pathname.startsWith('/settings') || location.pathname.startsWith('/profile') || location.pathname.startsWith('/admin')
 
   const [projectsOpen, setProjectsOpen] = useState(onProjects)
-  const [modelingOpen, setModelingOpen] = useState(onModeling)
   const [estimationOpen, setEstimationOpen] = useState(onEstimation)
 
   useEffect(() => {
     if (onProjects) setProjectsOpen(true)
   }, [onProjects])
-
-  useEffect(() => {
-    if (onModeling) setModelingOpen(true)
-  }, [onModeling])
 
   useEffect(() => {
     if (onEstimation) setEstimationOpen(true)
@@ -138,35 +129,6 @@ export function Sidebar() {
           </div>
         )}
 
-        <div className="uq-nav-group">
-          <button
-            type="button"
-            onClick={() => {
-              setModelingOpen((open) => !open)
-              navigate('/modeling')
-            }}
-            className={cn('uq-nav-item', onModeling && !onFinalQuotation && 'uq-nav-item-active')}
-            aria-expanded={modelingOpen}
-          >
-            <Box className="h-[16px] w-[16px] shrink-0" />
-            <span className="uq-nav-label">Modeling</span>
-            <span className="uq-nav-beta">Beta</span>
-            <ChevronDown className={cn('uq-nav-chevron ml-auto h-4 w-4 shrink-0 transition-transform', modelingOpen && 'rotate-180')} />
-          </button>
-          {modelingOpen && (
-            <div className="uq-nav-children">
-              <button
-                type="button"
-                onClick={() => navigate('/modeling/final-quotation')}
-                className={cn('uq-nav-item uq-nav-item-nested', onFinalQuotation && 'uq-nav-item-active')}
-              >
-                <FileSpreadsheet className="h-[14px] w-[14px] shrink-0" />
-                <span className="uq-nav-label">Final Quotation</span>
-              </button>
-            </div>
-          )}
-        </div>
-
         {hasPermission('estimate.view') && (
           <div className="uq-nav-group">
             <button
@@ -190,7 +152,7 @@ export function Sidebar() {
                   className={cn('uq-nav-item uq-nav-item-nested', estimationSection === 'rough' && 'uq-nav-item-active')}
                 >
                   <DraftingCompass className="h-[14px] w-[14px] shrink-0" />
-                  <span className="uq-nav-label">Rough Estimation</span>
+                  <span className="uq-nav-label">Estimates</span>
                 </button>
                 <button
                   type="button"

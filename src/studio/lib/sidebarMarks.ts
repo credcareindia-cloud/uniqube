@@ -7,6 +7,7 @@ import { loadEngineState } from './foundation/run'
 import { loadMepState } from './mep/run'
 import { loadSuperState } from './superstructure/run'
 import { useAppStore } from '../store'
+import { useRevisionStatus } from './revisions'
 
 export interface SidebarMarks {
   documents: boolean
@@ -20,8 +21,9 @@ export interface SidebarMarks {
   architecture: boolean
   boq: boolean
   dryCost: boolean
-  workspace: boolean
+  memory: boolean
   share: boolean
+  revisions: boolean
 }
 
 const EMPTY: SidebarMarks = {
@@ -36,8 +38,9 @@ const EMPTY: SidebarMarks = {
   architecture: false,
   boq: false,
   dryCost: false,
-  workspace: false,
+  memory: false,
   share: false,
+  revisions: false,
 }
 
 type AgentMarks = {
@@ -51,6 +54,7 @@ type AgentMarks = {
   architectureApproved: boolean
   dryCost: boolean
   packages: boolean
+  openQuestions: number
 }
 
 const EMPTY_AGENTS: AgentMarks = {
@@ -64,6 +68,7 @@ const EMPTY_AGENTS: AgentMarks = {
   architectureApproved: false,
   dryCost: false,
   packages: false,
+  openQuestions: 0,
 }
 
 const listeners = new Set<() => void>()
@@ -95,6 +100,7 @@ export function useSidebarMarks(projectId: string | null): SidebarMarks {
   const lines = useAppStore((s) => s.lines)
   const [agents, setAgents] = useState<AgentMarks>(EMPTY_AGENTS)
   const [epoch, setEpoch] = useState(0)
+  const revision = useRevisionStatus(projectId)
 
   useEffect(() => subscribeSidebarMarks(() => setEpoch((value) => value + 1)), [])
 
@@ -111,8 +117,9 @@ export function useSidebarMarks(projectId: string | null): SidebarMarks {
       apiJson<Partial<ArchState> | null>(`/api/projects/${projectId}/architecture`).catch(() => null),
       loadDryCost(projectId).catch(() => null),
       loadPackageRegister().catch(() => null),
+      apiJson<Array<{ kind: string; status: string }>>(`/api/projects/${projectId}/memory`).catch(() => []),
     ])
-      .then(([engine, superState, mepState, archState, dryCost, packages]) => {
+      .then(([engine, superState, mepState, archState, dryCost, packages, memory]) => {
         if (cancelled) return
         const mepCounted =
           mepState.inputs.fixtures.some((row) => row.count > 0) ||
@@ -130,6 +137,7 @@ export function useSidebarMarks(projectId: string | null): SidebarMarks {
           architectureApproved: Boolean(archState?.overrides?.approvedBy),
           dryCost: Boolean(dryCost && sheetTotal(dryCost.material) > 0 && sheetTotal(dryCost.labour) > 0),
           packages: Boolean(packages && packages.library.length > 0 && packages.packages.length > 0),
+          openQuestions: memory.filter((item) => item.kind === 'question' && item.status === 'open').length,
         })
       })
       .catch(() => {
@@ -157,7 +165,8 @@ export function useSidebarMarks(projectId: string | null): SidebarMarks {
     architecture: agents.architecture,
     boq,
     dryCost: agents.dryCost,
-    workspace: agents.foundation && agents.structure && agents.mep && agents.architecture,
+    memory: agents.openQuestions === 0,
     share: boq,
+    revisions: Boolean(revision?.working?.baseRevisionId && !revision.working.changed),
   }
 }

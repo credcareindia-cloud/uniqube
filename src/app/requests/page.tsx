@@ -257,7 +257,7 @@ export default function RequestsPage() {
                       href="/estimation/rough"
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border border-black/10 text-slate-700 hover:border-[var(--uq-blue)]/30 hover:text-[var(--uq-blue)]"
                     >
-                      Rough Estimation
+                      Estimates
                     </a>
                   ) : canStart ? (
                     <button

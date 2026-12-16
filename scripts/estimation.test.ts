@@ -4,8 +4,10 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { defaultCommercials, emptyProjectContext, sellMultiplier } from '../src/studio/lib/elements.ts'
+import { defaultCommercials, emptyProjectContext, rateForLayer, sellMultiplier } from '../src/studio/lib/elements.ts'
 import { buildEstimate } from '../src/studio/lib/estimate.ts'
+import { buildSeedPriceSheet, isPlaceholderSheet } from '../src/studio/lib/priceSheet.ts'
+import { matchScheduleRate } from '../src/studio/lib/boqPricing.ts'
 import { findNorm, labourFor, LABOUR_NORMS } from '../src/studio/lib/labourNorms.ts'
 import { evaluateOfferGate, type StageApproval } from '../src/studio/lib/offerGateCore.ts'
 import { offerInclusions, scopeConflicts } from '../src/studio/lib/quotation.ts'
@@ -185,4 +187,21 @@ test('offer scope cannot contradict the bill', () => {
   assert.ok(conflicts.some((c) => c.includes('external envelope finish')), 'default external wall prices a render the offer excludes')
   const wallLine = offerInclusions(ctx).find((r) => r.description.includes('External wall'))
   assert.ok(wallLine && wallLine.description.includes('cement board'))
+})
+
+test('Hamriyah price sheet is filled, verified, and used by layers and BOQ', () => {
+  const sheet = buildSeedPriceSheet()
+  assert.equal(isPlaceholderSheet(sheet), false)
+  assert.ok(sheet.length > 80)
+  assert.ok(sheet.every((row) => row.unitPrice > 0 && row.status === 'verified' && row.rateDate))
+  const library = sheet.filter((row) => row.componentId.startsWith('uniqube-'))
+  assert.ok(library.length >= 60)
+  const cement = rateForLayer(sheet, { id: 'ext', name: '12 mm cement board (external face)', thicknessMm: 12 }, { id: 'ext', name: '12 mm cement board (external face)', rateQuery: 'cement board 12', thicknessMm: 12 })
+  assert.ok(cement)
+  assert.equal(cement.componentId, 'uniqube-boards')
+  assert.ok(checkRate(cement, TODAY).ok)
+  const lgs = matchScheduleRate(sheet, 'LGS studs 89S41', 'kg')
+  assert.ok(lgs)
+  assert.equal(lgs.unit, 'kg')
+  assert.equal(lgs.unitPrice, 5.9)
 })

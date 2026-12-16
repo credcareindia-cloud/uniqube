@@ -19,9 +19,8 @@ import NotFoundPage from '@/app/not-found/page'
 import QuotePage from '@/app/site/QuotePage'
 import RequestsPage from '@/app/requests/page'
 import SettingsPage from '@/app/settings/page'
-import ModelingPage from '@/app/modeling/page'
 import RoughEstimationPage from '@/app/estimation/rough/page'
-import FinalQuotationPage from '@/app/modeling/final-quotation/page'
+import ConnectAuthorizePage from '@/app/connect/authorize/page'
 import './App.css'
 
 function withLayout(page: ReactNode) {
@@ -46,11 +45,11 @@ function App() {
             <Route path="/dashboard" element={<Navigate to="/projects" replace />} />
             <Route path="/requests" element={<Navigate to="/estimation/requests" replace />} />
             <Route path="/estimation/requests" element={withLayout(<PermissionGate permission="estimate.view"><RequestsPage /></PermissionGate>)} />
-            <Route path="/estimation/final" element={<Navigate to="/modeling/final-quotation" replace />} />
+            <Route path="/estimation/final" element={<Navigate to="/estimation/rough" replace />} />
             <Route path="/estimation/rough" element={withLayout(<PermissionGate permission="estimate.view"><RoughEstimationPage /></PermissionGate>)} />
             <Route path="/estimation" element={<Navigate to="/estimation/rough" replace />} />
-            <Route path="/modeling" element={withLayout(<ModelingPage />)} />
-            <Route path="/modeling/final-quotation" element={withLayout(<FinalQuotationPage />)} />
+            <Route path="/modeling/*" element={<Navigate to="/estimation/rough" replace />} />
+            <Route path="/connect/authorize" element={<ProtectedRoute><ConnectAuthorizePage /></ProtectedRoute>} />
             <Route path="/projects" element={withLayout(<PermissionGate permission="projects.view"><ProjectsPage /></PermissionGate>)} />
             <Route path="/projects/:id" element={withLayout(<PermissionGate permission="projects.view"><ProjectDetailPage /></PermissionGate>)} />
             <Route

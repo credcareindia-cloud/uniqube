@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useAppStore } from '../store'
 import { DISCIPLINES, type DisciplineId } from '../lib/projectCatalog'
@@ -46,8 +46,8 @@ export function PricingSheet() {
         <div className="pricing__title-block">
           <h2>Price sheet</h2>
           <p>
-            {priceSheet.length} rates · {toCheck} to check before quoting · typing a rate stamps it as checked today
-            · edits save automatically
+            Hamriyah schedule · {priceSheet.length} direct AED rates · {toCheck} still need a check · edit a figure to
+            stamp it today · Costing, BOQ and Offer read these rows
             {dirtyFlash ? <span className="pricing__saved"> Saved</span> : null}
           </p>
         </div>
@@ -100,7 +100,7 @@ export function PricingSheet() {
             onClick={() => {
               if (
                 window.confirm(
-                  'Reset price sheet to catalog seed defaults? Your edits will be lost.',
+                  'Reset to the Hamriyah schedule? Edits on this sheet will be lost.',
                 )
               ) {
                 resetPriceSheet()
@@ -108,7 +108,7 @@ export function PricingSheet() {
               }
             }}
           >
-            <RotateCcw size={16} /> Reset seed
+            <RotateCcw size={16} /> Reset schedule
           </button>
         </div>
       </div>
@@ -130,8 +130,14 @@ export function PricingSheet() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((r) => (
-              <tr key={r.id}>
+            {filtered.map((r, i) => (
+              <Fragment key={r.id}>
+                {r.componentLabel !== filtered[i - 1]?.componentLabel ? (
+                  <tr className="pricing__group">
+                    <td colSpan={10}>{r.componentLabel}</td>
+                  </tr>
+                ) : null}
+              <tr>
                 <td>
                   <select
                     value={r.discipline}
@@ -207,6 +213,11 @@ export function PricingSheet() {
                       markSaved()
                     }}
                   />
+                  {r.materialCost != null || r.fabCost != null || r.installCost != null ? (
+                    <span className="pricing__split">
+                      M {r.materialCost ?? 0} · F {r.fabCost ?? 0} · I {r.installCost ?? 0}
+                    </span>
+                  ) : null}
                 </td>
                 <td>
                   {(() => {
@@ -249,9 +260,10 @@ export function PricingSheet() {
                     }}
                   >
                     <Trash2 size={14} />
-                  </button>
-                </td>
-              </tr>
+                    </button>
+                  </td>
+                </tr>
+              </Fragment>
             ))}
             {filtered.length === 0 && (
               <tr>
