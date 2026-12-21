@@ -10,6 +10,7 @@ import LoginPage from '@/app/auth/login/page'
 import SignupPage from '@/app/auth/signup/page'
 import ProjectsPage from '@/app/projects/page'
 import ProjectEstimatePage from '@/app/projects/[id]/estimate/page'
+import SystemEstimatePage from '@/app/projects/[id]/estimate/SystemEstimatePage'
 import ProjectDetailPage from '@/app/projects/[id]/page'
 import ModelDetailPage from '@/app/models/[id]/page'
 import NotificationsPage from '@/app/notifications/page'
@@ -19,7 +20,8 @@ import NotFoundPage from '@/app/not-found/page'
 import QuotePage from '@/app/site/QuotePage'
 import RequestsPage from '@/app/requests/page'
 import SettingsPage from '@/app/settings/page'
-import RoughEstimationPage from '@/app/estimation/rough/page'
+import EstimationPickerPage from '@/app/estimation/page'
+import SystemEstimatesPage from '@/app/estimation/system/page'
 import ConnectAuthorizePage from '@/app/connect/authorize/page'
 import './App.css'
 
@@ -45,13 +47,54 @@ function App() {
             <Route path="/dashboard" element={<Navigate to="/projects" replace />} />
             <Route path="/requests" element={<Navigate to="/estimation/requests" replace />} />
             <Route path="/estimation/requests" element={withLayout(<PermissionGate permission="estimate.view"><RequestsPage /></PermissionGate>)} />
-            <Route path="/estimation/final" element={<Navigate to="/estimation/rough" replace />} />
-            <Route path="/estimation/rough" element={withLayout(<PermissionGate permission="estimate.view"><RoughEstimationPage /></PermissionGate>)} />
-            <Route path="/estimation" element={<Navigate to="/estimation/rough" replace />} />
-            <Route path="/modeling/*" element={<Navigate to="/estimation/rough" replace />} />
+            <Route path="/estimation/final" element={<Navigate to="/estimation" replace />} />
+            <Route path="/estimation/rough" element={<Navigate to="/estimation" replace />} />
+            <Route path="/estimation" element={withLayout(<PermissionGate permission="estimate.view"><EstimationPickerPage /></PermissionGate>)} />
+            <Route path="/estimation/:system" element={withLayout(<PermissionGate permission="estimate.view"><SystemEstimatesPage /></PermissionGate>)} />
+            <Route path="/modeling/*" element={<Navigate to="/estimation" replace />} />
             <Route path="/connect/authorize" element={<ProtectedRoute><ConnectAuthorizePage /></ProtectedRoute>} />
             <Route path="/projects" element={withLayout(<PermissionGate permission="projects.view"><ProjectsPage /></PermissionGate>)} />
             <Route path="/projects/:id" element={withLayout(<PermissionGate permission="projects.view"><ProjectDetailPage /></PermissionGate>)} />
+            <Route
+              path="/projects/:id/estimate/lgs"
+              element={
+                <ProtectedRoute>
+                  <PermissionGate permission="estimate.view">
+                    <SystemEstimatePage systemId="lgs" />
+                  </PermissionGate>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/projects/:id/estimate/precast"
+              element={
+                <ProtectedRoute>
+                  <PermissionGate permission="estimate.view">
+                    <SystemEstimatePage systemId="precast" />
+                  </PermissionGate>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/projects/:id/estimate/hybrid"
+              element={
+                <ProtectedRoute>
+                  <PermissionGate permission="estimate.view">
+                    <SystemEstimatePage systemId="hybrid" />
+                  </PermissionGate>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/projects/:id/estimate/pods"
+              element={
+                <ProtectedRoute>
+                  <PermissionGate permission="estimate.view">
+                    <SystemEstimatePage systemId="pods" />
+                  </PermissionGate>
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/projects/:id/estimate/*"
               element={

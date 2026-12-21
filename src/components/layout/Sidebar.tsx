@@ -65,11 +65,17 @@ export function Sidebar() {
   }, [userProjects])
 
   const projectStatus = (searchParams.get('status') || '').toLowerCase() as ProjectStatusKey | ''
-  const estimationSection = location.pathname.includes('/estimation/rough')
-    ? 'rough'
-    : location.pathname.includes('/requests') || location.pathname.includes('/estimation/requests')
-      ? 'requests'
-      : ''
+  const estimationSection = location.pathname.startsWith('/estimation/lgs')
+    ? 'lgs'
+    : location.pathname.startsWith('/estimation/precast')
+      ? 'precast'
+      : location.pathname.startsWith('/estimation/hybrid')
+        ? 'hybrid'
+        : location.pathname.startsWith('/estimation/pods')
+          ? 'pods'
+          : location.pathname.includes('/requests') || location.pathname.includes('/estimation/requests')
+            ? 'requests'
+            : ''
 
   const projectChildren: { key: ProjectStatusKey; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[] = [
     { key: 'active', label: 'Active', icon: Activity, count: projectCounts.active },
@@ -135,7 +141,7 @@ export function Sidebar() {
               type="button"
               onClick={() => {
                 setEstimationOpen((open) => !open)
-                navigate('/estimation/rough')
+                navigate('/estimation')
               }}
               className={cn('uq-nav-item', onEstimation && !estimationSection && 'uq-nav-item-active')}
               aria-expanded={estimationOpen}
@@ -146,14 +152,22 @@ export function Sidebar() {
             </button>
             {estimationOpen && (
               <div className="uq-nav-children">
-                <button
-                  type="button"
-                  onClick={() => navigate('/estimation/rough')}
-                  className={cn('uq-nav-item uq-nav-item-nested', estimationSection === 'rough' && 'uq-nav-item-active')}
-                >
-                  <DraftingCompass className="h-[14px] w-[14px] shrink-0" />
-                  <span className="uq-nav-label">Estimates</span>
-                </button>
+                {[
+                  { id: 'lgs', label: 'LGS buildings' },
+                  { id: 'precast', label: 'Precast buildings' },
+                  { id: 'hybrid', label: 'Selective hybrids' },
+                  { id: 'pods', label: 'Factory-built pods' },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigate(`/estimation/${item.id}`)}
+                    className={cn('uq-nav-item uq-nav-item-nested', estimationSection === item.id && 'uq-nav-item-active')}
+                  >
+                    <DraftingCompass className="h-[14px] w-[14px] shrink-0" />
+                    <span className="uq-nav-label">{item.label}</span>
+                  </button>
+                ))}
                 <button
                   type="button"
                   onClick={() => navigate('/estimation/requests')}
