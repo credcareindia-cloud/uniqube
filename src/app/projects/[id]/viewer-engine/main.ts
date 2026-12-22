@@ -3400,6 +3400,145 @@ export async function initializeViewer(containerId: string = "container") {
     }));
   };
 
+  const renderedModelBox = (model: FRAGS.FragmentsModel) => {
+    model.object.updateMatrixWorld(true);
+    return new THREE.Box3().setFromObject(model.object);
+  };
+
+  const localModelBox = (model: FRAGS.FragmentsModel, rendered: THREE.Box3) => {
+    const local = rendered.clone();
+    local.min.sub(model.object.position);
+    local.max.sub(model.object.position);
+    return local;
+  };
+
+  const boxesNearlyOverlap = (a: THREE.Box3, b: THREE.Box3) => {
+    const sizeA = a.getSize(new THREE.Vector3()).length();
+    const sizeB = b.getSize(new THREE.Vector3()).length();
+    const pad = Math.max(sizeA, sizeB, 1) * 0.5;
+    return a.clone().expandByScalar(pad).intersectsBox(b);
+  };
+
+  /**
+   * ThatOpen auto-coordinates later models from IFC survey bases. Some Revit
+   * fragment exports already sit in a shared local frame, so that survey offset
+   * pulls Architecture and Structure kilometres apart. Snap those models back
+   * when their unshifted frames still overlap. Leave models that were already
+   * brought together by auto-coordinate, such as the bathroom pod, unchanged.
+   */
+  const alignFederatedModelFrames = async () => {
+    const loaded = Array.from(models.values()).filter((model) => model?.object);
+    if (loaded.length < 2) return;
+
+    try {
+      await fragments.update(true);
+    } catch { /* ignore */ }
+
+    const measured = loaded
+      .map((model) => {
+        const rendered = renderedModelBox(model);
+        return {
+          model,
+          rendered,
+          local: rendered.isEmpty() ? rendered : localModelBox(model, rendered),
+        };
+      })
+      .filter((item) => !item.rendered.isEmpty());
+
+    if (measured.length < 2) return;
+    const base = measured[0];
+
+    for (const item of measured.slice(1)) {
+      const span = Math.max(
+        base.rendered.getSize(new THREE.Vector3()).length(),
+        item.rendered.getSize(new THREE.Vector3()).length(),
+        1,
+      );
+      const renderedFar =
+        base.rendered.getCenter(new THREE.Vector3()).distanceTo(
+          item.rendered.getCenter(new THREE.Vector3()),
+        ) > span * 1.5;
+      if (!renderedFar) continue;
+      if (!boxesNearlyOverlap(base.local, item.local)) continue;
+
+      item.model.object.position.copy(base.model.object.position);
+      item.model.object.updateMatrixWorld(true);
+      console.log(`Aligned ${item.model.modelId} with the base model frame`);
+    }
+
+    try {
+      await fragments.update(true);
+    } catch { /* ignore */ }
+  };
+
+  const computeRenderedModelsBox = () => {
+    const combined = new THREE.Box3();
+    models.forEach((model) => {
+      if (!model?.object) return;
+      const bbox = renderedModelBox(model);
+      if (!bbox.isEmpty()) combined.union(bbox);
+    });
+    return combined;
+  };
+
+  const ensureViewerClipPlanes = (box: THREE.Box3) => {
+    const size = box.getSize(new THREE.Vector3());
+    const span = Math.max(size.x, size.y, size.z, size.length(), 20);
+    const cameraAny = world.camera as OBC.OrthoPerspectiveCamera & {
+      threePersp?: THREE.PerspectiveCamera;
+      threeOrtho?: THREE.OrthographicCamera;
+    };
+    for (const cam of [world.camera.three, cameraAny.threePersp, cameraAny.threeOrtho]) {
+      if (!cam || typeof cam.updateProjectionMatrix !== 'function') continue;
+      const nextFar = Math.max(cam.far || 1000, span * 20, 1000);
+      if (cam.far !== nextFar) {
+        cam.far = nextFar;
+        cam.updateProjectionMatrix();
+      }
+    }
+    const controls: any = world.camera.controls;
+    // First-person locks maxDistance at 1. Leave that mode alone.
+    if (controls && typeof controls.maxDistance === 'number' && controls.maxDistance > 1.5) {
+      controls.maxDistance = Math.max(controls.maxDistance, span * 8, 300);
+    }
+  };
+
+  const fitCameraToLoadedModels = async (distanceFactor = 1.8) => {
+    await alignFederatedModelFrames();
+    let combinedBbox = computeRenderedModelsBox();
+    if (combinedBbox.isEmpty()) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await alignFederatedModelFrames();
+      combinedBbox = computeRenderedModelsBox();
+    }
+    if (combinedBbox.isEmpty()) return false;
+
+    console.log('Combined bounding box min:', combinedBbox.min);
+    console.log('Combined bounding box max:', combinedBbox.max);
+
+    const center = combinedBbox.getCenter(new THREE.Vector3());
+    const size = combinedBbox.getSize(new THREE.Vector3());
+    console.log('Combined center:', center);
+    console.log('Combined size:', size);
+
+    const maxDim = Math.max(size.x, size.y, size.z, 1);
+    const distance = maxDim * distanceFactor;
+    ensureViewerClipPlanes(combinedBbox);
+    world.camera.controls.setLookAt(
+      center.x + distance * 0.7,
+      center.y + distance * 0.5,
+      center.z + distance * 0.7,
+      center.x,
+      center.y,
+      center.z,
+      true,
+    );
+    try {
+      await fragments.update(true);
+    } catch { /* ignore */ }
+    return true;
+  };
+
   const loadModels = async (explicitModels?: Array<{ id: string; name: string; category?: string }>) => {
     console.log("=== LOADING MODELS ===");
     emitProgress(10, 'Fetching model list...');
@@ -3530,42 +3669,9 @@ export async function initializeViewer(containerId: string = "container") {
     }
     emitProgress(80, 'Setting up camera...');
 
-    // Auto-fit camera and position grid after all models loaded
-    setTimeout(async () => {
-      const combinedBbox = new THREE.Box3();
-
-      models.forEach(model => {
-        const bbox = new THREE.Box3().setFromObject(model.object);
-        if (!bbox.isEmpty()) {
-          combinedBbox.union(bbox);
-        }
-      });
-
-      if (!combinedBbox.isEmpty()) {
-        console.log("Combined bounding box min:", combinedBbox.min);
-        console.log("Combined bounding box max:", combinedBbox.max);
-
-
-        // Calculate camera position for all models
-        const center = new THREE.Vector3();
-        combinedBbox.getCenter(center);
-        const size = new THREE.Vector3();
-        combinedBbox.getSize(size);
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const distance = maxDim * 1.8;
-
-        console.log("Combined center:", center);
-        console.log("Combined size:", size);
-
-        world.camera.controls.setLookAt(
-          center.x + distance * 0.7,
-          center.y + distance * 0.5,
-          center.z + distance * 0.7,
-          center.x, center.y, center.z,
-          true
-        );
-      }
-
+    // Auto-fit camera after models are in one frame and their tiles exist.
+    setTimeout(() => {
+      void fitCameraToLoadedModels(1.8);
     }, 200);
   };
 
@@ -3736,24 +3842,7 @@ export async function initializeViewer(containerId: string = "container") {
       } catch { /* ignore */ }
 
       setTimeout(() => {
-        const combinedBbox = new THREE.Box3();
-        models.forEach((model) => {
-          const bbox = new THREE.Box3().setFromObject(model.object);
-          if (!bbox.isEmpty()) combinedBbox.union(bbox);
-        });
-        if (!combinedBbox.isEmpty()) {
-          const center = combinedBbox.getCenter(new THREE.Vector3());
-          const size = combinedBbox.getSize(new THREE.Vector3());
-          const maxDim = Math.max(size.x, size.y, size.z);
-          const distance = maxDim * 1.8;
-          world.camera.controls.setLookAt(
-            center.x + distance * 0.7,
-            center.y + distance * 0.5,
-            center.z + distance * 0.7,
-            center.x, center.y, center.z,
-            true
-          );
-        }
+        void fitCameraToLoadedModels(1.8);
       }, 200);
 
       window.dispatchEvent(new CustomEvent('viewer-loading', {
@@ -4692,12 +4781,10 @@ export async function initializeViewer(containerId: string = "container") {
   };
 
   const flyCameraToFullBuilding = async (quick = false) => {
-    const box = new THREE.Box3();
-    for (const [, m] of models.entries()) {
-      const b = new THREE.Box3().setFromObject(m.object);
-      if (!b.isEmpty()) box.union(b);
-    }
+    await alignFederatedModelFrames();
+    const box = computeRenderedModelsBox();
     if (box.isEmpty()) return;
+    ensureViewerClipPlanes(box);
 
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
@@ -4824,12 +4911,10 @@ export async function initializeViewer(containerId: string = "container") {
     const minDistance = opts?.minDistance ?? 5;
 
     // Build union box of entire model(s)
-    const modelBox = new THREE.Box3();
-    for (const [_, m] of models.entries()) {
-      const bbox = new THREE.Box3().setFromObject(m.object);
-      if (!bbox.isEmpty()) modelBox.union(bbox);
-    }
+    await alignFederatedModelFrames();
+    const modelBox = computeRenderedModelsBox();
     if (modelBox.isEmpty()) return;
+    ensureViewerClipPlanes(modelBox);
 
     // Build union box of selected items
     let selectedBox = new THREE.Box3();
@@ -4893,12 +4978,10 @@ export async function initializeViewer(containerId: string = "container") {
     const closer = opts?.closer ?? 1.2;     // slightly farther than perfect fit
     const minDistance = opts?.minDistance ?? 5;
 
-    const combinedBbox = new THREE.Box3();
-    for (const [_, m] of models.entries()) {
-      const bbox = new THREE.Box3().setFromObject(m.object);
-      if (!bbox.isEmpty()) combinedBbox.union(bbox);
-    }
+    await alignFederatedModelFrames();
+    const combinedBbox = computeRenderedModelsBox();
     if (combinedBbox.isEmpty()) return;
+    ensureViewerClipPlanes(combinedBbox);
 
     const center = new THREE.Vector3();
     combinedBbox.getCenter(center);
@@ -6118,32 +6201,8 @@ export async function initializeViewer(containerId: string = "container") {
         }
         updateDisciplineButtonsUi();
 
-        // Calculate combined bounding box and fit camera
-        const combinedBbox = new THREE.Box3();
-        models.forEach(model => {
-          const bbox = new THREE.Box3().setFromObject(model.object);
-          if (!bbox.isEmpty()) {
-            combinedBbox.union(bbox);
-          }
-        });
-
-        if (!combinedBbox.isEmpty()) {
-          const center = new THREE.Vector3();
-          combinedBbox.getCenter(center);
-          const size = new THREE.Vector3();
-          combinedBbox.getSize(size);
-          const maxDim = Math.max(size.x, size.y, size.z);
-          const distance = maxDim * 2;
-
-          world.camera.controls.setLookAt(
-            center.x + distance * 0.7,
-            center.y + distance * 0.5,
-            center.z + distance * 0.7,
-            center.x, center.y, center.z,
-            true
-          );
-        } else {
-          // Fallback to default position
+        const fitted = await fitCameraToLoadedModels(2);
+        if (!fitted) {
           world.camera.controls.setLookAt(50, 30, 50, 0, 0, 0, true);
         }
 
