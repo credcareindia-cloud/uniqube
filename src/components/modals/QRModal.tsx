@@ -22,7 +22,6 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
   const [qrUrl, setQrUrl] = useState<string | null>(null)
   
   const [includeName, setIncludeName] = useState(true)
-  const [includeLogo, setIncludeLogo] = useState(true)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -118,43 +117,6 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
       const qrY = (stickerHeight - qrSize) / 2
       ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize)
 
-      // LOGO RENDERING
-      let logoY = 20
-      let logoHeight = 0
-
-      try {
-        const logo = new Image()
-        logo.crossOrigin = 'anonymous'
-
-        await new Promise<void>((resolve, reject) => {
-          logo.onload = () => resolve()
-          logo.onerror = () => reject(new Error('Failed to load logo'))
-          logo.src = '/Uniqube_QR_logo.jpg'
-        })
-
-        const rightAreaX = qrX + qrSize + 40
-        const rightAreaWidth = stickerWidth - rightAreaX - 30
-        const maxLogoHeight = 200
-
-        let logoWidth = logo.width
-        logoHeight = logo.height
-
-        const scaleWidth = rightAreaWidth / logoWidth
-        const scaleHeight = maxLogoHeight / logoHeight
-        const scale = Math.min(scaleWidth, scaleHeight, 1)
-
-        logoWidth = logoWidth * scale
-        logoHeight = logoHeight * scale
-
-        const logoX = stickerWidth - logoWidth - 30
-        logoY = 20
-
-        if (includeLogo) {
-          ctx.drawImage(logo, logoX, logoY, logoWidth, logoHeight)
-        }
-      } catch (err) {
-        console.warn('Could not load logo for layout calculation', err)
-      }
 
       if (includeName && panelName) {
         const minPaddingFromQR = 20
@@ -239,10 +201,8 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
           })
         }
 
-        const logoBottom = logoY + logoHeight + 10
-        const stickerBottom = stickerHeight - 10
-        const availableVerticalSpace = stickerBottom - logoBottom
-        const verticalCenter = logoBottom + (availableVerticalSpace / 2)
+        // No logo on the sticker (it is pre-printed), so centre the name vertically.
+        const verticalCenter = stickerHeight / 2
 
         const lineHeight = fontSize * 1.1
 
@@ -326,43 +286,6 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
       const qrY = (stickerHeight - qrSize) / 2
       ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize)
 
-      // LOGO RENDERING
-      let logoY = 20
-      let logoHeight = 0
-
-      try {
-        const logo = new Image()
-        logo.crossOrigin = 'anonymous'
-
-        await new Promise<void>((resolve, reject) => {
-          logo.onload = () => resolve()
-          logo.onerror = () => reject(new Error('Failed to load logo'))
-          logo.src = '/Uniqube_QR_logo.jpg'
-        })
-
-        const rightAreaX = qrX + qrSize + 40
-        const rightAreaWidth = stickerWidth - rightAreaX - 30
-        const maxLogoHeight = 200
-
-        let logoWidth = logo.width
-        logoHeight = logo.height
-
-        const scaleWidth = rightAreaWidth / logoWidth
-        const scaleHeight = maxLogoHeight / logoHeight
-        const scale = Math.min(scaleWidth, scaleHeight, 1)
-
-        logoWidth = logoWidth * scale
-        logoHeight = logoHeight * scale
-
-        const logoX = stickerWidth - logoWidth - 30
-        logoY = 20
-
-        if (includeLogo) {
-          ctx.drawImage(logo, logoX, logoY, logoWidth, logoHeight)
-        }
-      } catch (err) {
-        console.warn('Could not load logo for layout calculation', err)
-      }
 
       if (includeName && panelName) {
         const minPaddingFromQR = 20
@@ -446,10 +369,8 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
           })
         }
 
-        const logoBottom = logoY + logoHeight + 10
-        const stickerBottom = stickerHeight - 10
-        const availableVerticalSpace = stickerBottom - logoBottom
-        const verticalCenter = logoBottom + (availableVerticalSpace / 2)
+        // No logo on the sticker (it is pre-printed), so centre the name vertically.
+        const verticalCenter = stickerHeight / 2
 
         const lineHeight = fontSize * 1.1
 
@@ -588,7 +509,7 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 mb-3">
+              <div className="flex items-center gap-2 mb-6">
                 <input
                   type="checkbox"
                   id="print-with-name"
@@ -598,19 +519,6 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
                 />
                 <label htmlFor="print-with-name" className="text-sm text-slate-600 cursor-pointer select-none">
                   Include panel name on QR code
-                </label>
-              </div>
-
-              <div className="flex items-center gap-2 mb-6">
-                <input
-                  type="checkbox"
-                  id="print-with-logo"
-                  checked={includeLogo}
-                  onChange={(e) => setIncludeLogo(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-slate-600 cursor-pointer accent-slate-600"
-                />
-                <label htmlFor="print-with-logo" className="text-sm text-slate-600 cursor-pointer select-none">
-                  Include company logo on QR code
                 </label>
               </div>
 

@@ -8,11 +8,14 @@ import QRCode from 'qrcode'
 import JSZip from 'jszip'
 import { getApiUrl } from '@/config/api'
 import { authenticatedFetch } from '@/utils/authenticatedFetch'
+import { resolveQrPanelLabel } from '@/utils/qrPanelLabel'
 
 interface Panel {
   id: string
   name: string
   tag?: string
+  objectType?: string
+  metadata?: Record<string, unknown> | null
 }
 
 interface BulkQRModalProps {
@@ -36,7 +39,6 @@ export function BulkQRModal({ isOpen, onClose, panels, selectedPanelIds, project
   const [generatedQRs, setGeneratedQRs] = useState<GeneratedQR[]>([])
   
   const [includeName, setIncludeName] = useState(true)
-  const [includeLogo, setIncludeLogo] = useState(true)
 
   useEffect(() => {
     if (isOpen) {
@@ -130,23 +132,13 @@ export function BulkQRModal({ isOpen, onClose, panels, selectedPanelIds, project
     }
   }
 
-  // Pre-load logo to avoid loading it 500 times
-  const loadLogo = async (): Promise<HTMLImageElement> => {
-    return new Promise((resolve, reject) => {
-      const logo = new Image()
-      logo.crossOrigin = 'anonymous'
-      logo.onload = () => resolve(logo)
-      logo.onerror = () => reject(new Error('Failed to load logo'))
-      logo.src = '/Uniqube_QR_logo.jpg'
-    })
-  }
 
-  const createStickerCanvas = async (qrData: GeneratedQR, logoImg: HTMLImageElement | null) => {
+  const createStickerCanvas = async (qrData: GeneratedQR) => {
     const DPI = 300
     const stickerWidth = 3 * DPI
     const stickerHeight = 1.5 * DPI
     const qrSize = 1.2 * DPI
-    const panelName = qrData.panel.name || qrData.panel.tag || 'Unknown Panel'
+    const panelName = resolveQrPanelLabel(qrData.panel)
 
     const stickerCanvas = document.createElement('canvas')
     stickerCanvas.width = stickerWidth
@@ -171,34 +163,6 @@ export function BulkQRModal({ isOpen, onClose, panels, selectedPanelIds, project
     const qrY = (stickerHeight - qrSize) / 2
     ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize)
 
-    // Logo
-    let logoY = 20
-    let logoHeight = 0
-    let logoWidth = 0
-    const logoX_start = stickerWidth - 30
-
-    if (logoImg) {
-      const rightAreaX = qrX + qrSize + 40
-      const rightAreaWidth = stickerWidth - rightAreaX - 30
-      const maxLogoHeight = 200
-
-      logoWidth = logoImg.width
-      logoHeight = logoImg.height
-
-      const scaleWidth = rightAreaWidth / logoWidth
-      const scaleHeight = maxLogoHeight / logoHeight
-      const scale = Math.min(scaleWidth, scaleHeight, 1)
-
-      logoWidth = logoWidth * scale
-      logoHeight = logoHeight * scale
-
-      const logoX = stickerWidth - logoWidth - 30
-      logoY = 20
-
-      if (includeLogo) {
-        ctx.drawImage(logoImg, logoX, logoY, logoWidth, logoHeight)
-      }
-    }
 
     if (includeName && panelName) {
       const minPaddingFromQR = 20
@@ -271,10 +235,8 @@ export function BulkQRModal({ isOpen, onClose, panels, selectedPanelIds, project
         })
       }
 
-      const logoBottom = logoY + logoHeight + 10
-      const stickerBottom = stickerHeight - 10
-      const availableVerticalSpace = stickerBottom - logoBottom
-      const verticalCenter = logoBottom + (availableVerticalSpace / 2)
+      // No logo on the sticker (it is pre-printed), so centre the name vertically.
+      const verticalCenter = stickerHeight / 2
       const lineHeight = fontSize * 1.1
 
       if (isMultiLine) {
@@ -316,17 +278,11 @@ export function BulkQRModal({ isOpen, onClose, panels, selectedPanelIds, project
     try {
       const zip = new JSZip()
       
-      let logoImg: HTMLImageElement | null = null
-      try {
-        logoImg = await loadLogo()
-      } catch (e) {
-        console.warn('Could not load logo for bulk JPG layout', e)
-      }
 
       for (let i = 0; i < generatedQRs.length; i++) {
         const qrData = generatedQRs[i]
-        const canvas = await createStickerCanvas(qrData, logoImg)
-        const panelName = qrData.panel.name || qrData.panel.tag || `Panel_${qrData.panel.id}`
+        const canvas = await createStickerCanvas(qrData)
+        const panelName = resolveQrPanelLabel(qrData.panel)
         const safeName = panelName.replace(/[^a-z0-9]/gi, '_')
 
         // Convert canvas to blob and add to zip
@@ -363,18 +319,12 @@ export function BulkQRModal({ isOpen, onClose, panels, selectedPanelIds, project
     setProgress(0)
 
     try {
-      let logoImg: HTMLImageElement | null = null
-      try {
-        logoImg = await loadLogo()
-      } catch (e) {
-        console.warn('Could not load logo for bulk PDF layout', e)
-      }
 
       const imageDataUrls: string[] = []
 
       for (let i = 0; i < generatedQRs.length; i++) {
         const qrData = generatedQRs[i]
-        const canvas = await createStickerCanvas(qrData, logoImg)
+        const canvas = await createStickerCanvas(qrData)
         imageDataUrls.push(canvas.toDataURL('image/jpeg', 0.95))
         setProgress(Math.round(((i + 1) / generatedQRs.length) * 100))
       }
@@ -520,16 +470,6 @@ export function BulkQRModal({ isOpen, onClose, panels, selectedPanelIds, project
                       className="w-4 h-4 rounded border-slate-300 text-slate-800 accent-slate-800"
                     />
                     <span className="text-sm text-slate-700 group-hover:text-slate-900">Include panel name on stickers</span>
-                  </label>
-                  
-                  <label className="flex items-center gap-3 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      checked={includeLogo}
-                      onChange={(e) => setIncludeLogo(e.target.checked)}
-                      className="w-4 h-4 rounded border-slate-300 text-slate-800 accent-slate-800"
-                    />
-                    <span className="text-sm text-slate-700 group-hover:text-slate-900">Include company logo on stickers</span>
                   </label>
                 </div>
               </div>

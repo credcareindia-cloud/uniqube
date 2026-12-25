@@ -9,6 +9,7 @@ import { Views2DManager } from './views2d';
 import { localId } from "three/src/nodes/TSL.js";
 import { getBrowserApiBase } from '../../../../config/browserApi';
 import { canonicalBimsfMark, collapseMembersToPanels, extractPanelMark, isFoundationMark } from '../../../../utils/panelMark';
+import { resolveQrPanelLabel } from '../../../../utils/qrPanelLabel';
 
 /** Stainless steel albedo used for BIMSF Structure selection (darker so it reads on white bg) */
 const BIMSF_STAINLESS_COLOR = "#7A848E";
@@ -8830,7 +8831,16 @@ export async function initializeViewer(containerId: string = "container") {
 
       // Update info section with panel name and print options
       if (qrInfo) {
-        const panelName = data.panel?.name || data.panel?.tag || 'Unknown Panel';
+        // Print the real panel name (BIMSF panel mark / renamed name), not the internal
+        // Revit element code such as "BIMSF-SSMA-S-3625162-54(58):1042546".
+        const bimsfKeysForElement = new Set<string>();
+        const localIdSuffix = `:${elementId}`;
+        bimsfLocalToKey.forEach((key, mapKey) => {
+          if (mapKey.endsWith(localIdSuffix)) bimsfKeysForElement.add(key);
+        });
+        const viewerBimsfKey = bimsfKeysForElement.size === 1 ? [...bimsfKeysForElement][0] : null;
+        const viewerBimsfMark = viewerBimsfKey ? (bimsfDisplayByKey.get(viewerBimsfKey) || viewerBimsfKey) : null;
+        const panelName = resolveQrPanelLabel(panelRecord, data.panel, viewerBimsfMark);
         qrInfo.innerHTML = `
           <div style="margin-bottom: 16px;">
             <h4 style="margin: 0 0 8px 0; font-size: 16px; font-weight: 600; color: #94a3b8;">
@@ -8840,16 +8850,10 @@ export async function initializeViewer(containerId: string = "container") {
               Scan this QR code to view element details and submit reports
             </p>
           </div>
-          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
             <input type="checkbox" id="print-with-name" checked style="width: 16px; height: 16px; cursor: pointer; accent-color: #64748b;" />
             <label for="print-with-name" style="margin: 0; font-size: 13px; color: #94a3b8; cursor: pointer; user-select: none;">
               Include panel name on QR code
-            </label>
-          </div>
-          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
-            <input type="checkbox" id="print-with-logo" checked style="width: 16px; height: 16px; cursor: pointer; accent-color: #64748b;" />
-            <label for="print-with-logo" style="margin: 0; font-size: 13px; color: #94a3b8; cursor: pointer; user-select: none;">
-              Include company logo on QR code
             </label>
           </div>
           <div style="display: flex; gap: 8px;">
@@ -8898,21 +8902,18 @@ export async function initializeViewer(containerId: string = "container") {
         const downloadJpgBtn = qrInfo.querySelector('#download-jpg-btn') as HTMLButtonElement;
         const downloadPdfBtn = qrInfo.querySelector('#download-pdf-btn') as HTMLButtonElement;
         const printWithNameCheckbox = qrInfo.querySelector('#print-with-name') as HTMLInputElement;
-        const printWithLogoCheckbox = qrInfo.querySelector('#print-with-logo') as HTMLInputElement;
 
         if (downloadJpgBtn) {
           downloadJpgBtn.addEventListener('click', () => {
             const includeName = printWithNameCheckbox?.checked ?? true;
-            const includeLogo = printWithLogoCheckbox?.checked ?? true;
-            downloadStickerJPG(qrUrl, panelName, includeName, includeLogo);
+            downloadStickerJPG(qrUrl, panelName, includeName);
           });
         }
 
         if (downloadPdfBtn) {
           downloadPdfBtn.addEventListener('click', () => {
             const includeName = printWithNameCheckbox?.checked ?? true;
-            const includeLogo = printWithLogoCheckbox?.checked ?? true;
-            downloadStickerPDF(qrUrl, panelName, includeName, includeLogo);
+            downloadStickerPDF(qrUrl, panelName, includeName);
           });
         }
       }
@@ -8934,7 +8935,7 @@ export async function initializeViewer(containerId: string = "container") {
   };
 
   // Download sticker as JPG function 
-  const downloadStickerJPG = async (qrUrl: string, panelName: string, includeName: boolean, includeLogo: boolean = true) => {
+  const downloadStickerJPG = async (qrUrl: string, panelName: string, includeName: boolean) => {
     try {
       // Sticker dimensions: 3" x 1.5" LANDSCAPE at 300 DPI for print quality
       const DPI = 300;
@@ -8973,46 +8974,6 @@ export async function initializeViewer(containerId: string = "container") {
       const qrY = (stickerHeight - qrSize) / 2;
       ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
 
-      // ========================================
-      // LOGO RENDERING
-      // ========================================
-      let logoY = 20;
-      let logoHeight = 0;
-
-      try {
-        const logo = new Image();
-        logo.crossOrigin = 'anonymous';
-
-        await new Promise<void>((resolve, reject) => {
-          logo.onload = () => resolve();
-          logo.onerror = () => reject(new Error('Failed to load logo'));
-
-          logo.src = '/Uniqube_QR_logo.jpg';
-        });
-
-        const rightAreaX = qrX + qrSize + 40;
-        const rightAreaWidth = stickerWidth - rightAreaX - 30;
-        const maxLogoHeight = 200;
-
-        let logoWidth = logo.width;
-        logoHeight = logo.height;
-
-        const scaleWidth = rightAreaWidth / logoWidth;
-        const scaleHeight = maxLogoHeight / logoHeight;
-        const scale = Math.min(scaleWidth, scaleHeight, 1);
-
-        logoWidth = logoWidth * scale;
-        logoHeight = logoHeight * scale;
-
-        const logoX = stickerWidth - logoWidth - 30;
-        logoY = 20;
-
-        if (includeLogo) {
-          ctx.drawImage(logo, logoX, logoY, logoWidth, logoHeight);
-        }
-      } catch (err) {
-        console.warn('Could not load logo for layout calculation', err);
-      }
 
 
       if (includeName && panelName) {
@@ -9115,10 +9076,8 @@ export async function initializeViewer(containerId: string = "container") {
         }
 
 
-        const logoBottom = logoY + logoHeight + 10;
-        const stickerBottom = stickerHeight - 10;
-        const availableVerticalSpace = stickerBottom - logoBottom;
-        const verticalCenter = logoBottom + (availableVerticalSpace / 2);
+        // No logo on the sticker (it is pre-printed), so centre the name vertically.
+        const verticalCenter = stickerHeight / 2;
 
         const lineHeight = fontSize * 1.1;
 
@@ -9178,7 +9137,7 @@ export async function initializeViewer(containerId: string = "container") {
   };
 
   // Download sticker as PDF function
-  const downloadStickerPDF = async (qrUrl: string, panelName: string, includeName: boolean, includeLogo: boolean = true) => {
+  const downloadStickerPDF = async (qrUrl: string, panelName: string, includeName: boolean) => {
     try {
       // Use same dimensions as JPG: 3" x 1.5" LANDSCAPE at 300 DPI
       const DPI = 300;
@@ -9216,51 +9175,6 @@ export async function initializeViewer(containerId: string = "container") {
       const qrY = (stickerHeight - qrSize) / 2;
       ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
 
-      // ========================================
-      // LOGO RENDERING (Optional)
-      // ========================================
-      // Set includeLogo to false to disable logo rendering
-      // This can be controlled via the "Include company logo" checkbox in the UI
-
-      // Declare logo position variables (used later for text positioning)
-      // Always load logo to calculate dimensions and preserve text layout
-      let logoY = 20;
-      let logoHeight = 0;
-
-      try {
-        // Load and draw logo
-        const logo = new Image();
-        logo.crossOrigin = 'anonymous';
-
-        await new Promise<void>((resolve, reject) => {
-          logo.onload = () => resolve();
-          logo.onerror = () => reject(new Error('Failed to load logo'));
-          logo.src = '/Uniqube_QR_logo.jpg';
-        });
-
-        const rightAreaX = qrX + qrSize + 40;
-        const rightAreaWidth = stickerWidth - rightAreaX - 30;
-        const maxLogoHeight = 200;
-
-        let logoWidth = logo.width;
-        logoHeight = logo.height;
-
-        const scaleWidth = rightAreaWidth / logoWidth;
-        const scaleHeight = maxLogoHeight / logoHeight;
-        const scale = Math.min(scaleWidth, scaleHeight, 1);
-
-        logoWidth = logoWidth * scale;
-        logoHeight = logoHeight * scale;
-
-        const logoX = stickerWidth - logoWidth - 30;
-        logoY = 20;
-
-        if (includeLogo) {
-          ctx.drawImage(logo, logoX, logoY, logoWidth, logoHeight);
-        }
-      } catch (err) {
-        console.warn('Could not load logo for layout calculation', err);
-      }
 
       // Draw panel name (same logic as JPG)
       if (includeName && panelName) {
@@ -9345,10 +9259,8 @@ export async function initializeViewer(containerId: string = "container") {
           });
         }
 
-        const logoBottom = logoY + logoHeight + 10;
-        const stickerBottom = stickerHeight - 10;
-        const availableVerticalSpace = stickerBottom - logoBottom;
-        const verticalCenter = logoBottom + (availableVerticalSpace / 2);
+        // No logo on the sticker (it is pre-printed), so centre the name vertically.
+        const verticalCenter = stickerHeight / 2;
 
         const lineHeight = fontSize * 1.1;
 

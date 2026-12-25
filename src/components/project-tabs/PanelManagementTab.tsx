@@ -11,6 +11,7 @@ import { AddToGroupModal } from '@/components/modals/AddToGroupModal'
 import { PanelDetailModal } from '@/components/modals/PanelDetailModal'
 import { EditPanelModal } from '@/components/modals/EditPanelModal'
 import { QRModal } from '@/components/modals/QRModal'
+import { resolveQrPanelLabel } from '@/utils/qrPanelLabel'
 import { BulkQRModal } from '@/components/modals/BulkQRModal'
 import { toast } from '@/components/ui/use-toast'
 import { QubeCharacter } from '@/components/ui/QubeCharacter'
@@ -1609,7 +1610,7 @@ export function PanelManagementTab({ projectId, onPanelClick }: PanelManagementT
             setSelectedPanel(null)
           }}
           panelId={selectedPanel.id}
-          panelName={selectedPanel.name || selectedPanel.tag || 'Unknown Panel'}
+          panelName={resolveQrPanelLabel(selectedPanel)}
           projectId={projectId}
         />
       )}
