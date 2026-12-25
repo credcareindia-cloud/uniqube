@@ -8978,15 +8978,15 @@ export async function initializeViewer(containerId: string = "container") {
 
       if (includeName && panelName) {
 
-        const minPaddingFromQR = 20;
-        const preferredPaddingFromEdge = 100;
-        const minPaddingFromEdge = 50;
+        // Dinesh: put every panel name right next to the QR code (left-aligned), in the
+        // lower area beside the QR, below the pre-printed logo.
+        const gapFromQR = 25;
+        const rightEdgePadding = 40;
 
-        const textAreaStartX = qrX + qrSize + minPaddingFromQR;
-
+        const textAreaStartX = qrX + qrSize + gapFromQR;
 
         ctx.fillStyle = '#000000';
-        ctx.textAlign = 'right';
+        ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
 
 
@@ -8994,17 +8994,8 @@ export async function initializeViewer(containerId: string = "container") {
         ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`;
 
 
-        let textAreaEndX = stickerWidth - preferredPaddingFromEdge;
-        let textAreaWidth = textAreaEndX - textAreaStartX;
-
-
-        let textWidth = ctx.measureText(panelName).width;
-
-
-        if (textWidth > textAreaWidth) {
-          textAreaEndX = stickerWidth - minPaddingFromEdge;
-          textAreaWidth = textAreaEndX - textAreaStartX;
-        }
+        const textAreaEndX = stickerWidth - rightEdgePadding;
+        const textAreaWidth = textAreaEndX - textAreaStartX;
 
 
 
@@ -9078,10 +9069,9 @@ export async function initializeViewer(containerId: string = "container") {
 
         // The physical sticker has the UniQube logo pre-printed in the upper-right,
         // so keep that area clear and place the name in the original bottom-right zone
-        // (below where the 200px-tall logo used to be drawn at y = 20).
-        const reservedLogoBottom = 20 + 200 + 10;
-        const stickerBottom = stickerHeight - 10;
-        const verticalCenter = reservedLogoBottom + ((stickerBottom - reservedLogoBottom) / 2);
+        // (below where the 200px-tall logo used to be drawn at y = 20), aligned with
+        // the marked spot beside the bottom of the QR code.
+        const verticalCenter = 373;
 
         const lineHeight = fontSize * 1.1;
 
@@ -9089,30 +9079,11 @@ export async function initializeViewer(containerId: string = "container") {
           const line1Y = verticalCenter - (lineHeight / 2) + (fontSize * 0.1);
           const line2Y = verticalCenter + (lineHeight / 2) + (fontSize * 0.1);
 
-          const textX = textAreaEndX;
-
-          const width1 = ctx.measureText(lines[0]).width;
-          const width2 = ctx.measureText(lines[1]).width;
-
-          if (width1 < width2) {
-            const bottomLineStart = textX - width2;
-            const bottomLineCenter = bottomLineStart + (width2 / 2);
-
-            const topLineStart = bottomLineCenter - (width1 / 2);
-
-            ctx.textAlign = 'left';
-            ctx.fillText(lines[0], topLineStart, line1Y);
-
-            ctx.textAlign = 'right';
-            ctx.fillText(lines[1], textX, line2Y);
-          } else {
-            ctx.fillText(lines[0], textX, line1Y, textAreaWidth);
-            ctx.fillText(lines[1], textX, line2Y, textAreaWidth);
-          }
+          ctx.fillText(lines[0], textAreaStartX, line1Y, textAreaWidth);
+          ctx.fillText(lines[1], textAreaStartX, line2Y, textAreaWidth);
         } else {
           const textY = verticalCenter + (fontSize * 0.1);
-          const textX = textAreaEndX;
-          ctx.fillText(panelName, textX, textY, textAreaWidth);
+          ctx.fillText(panelName, textAreaStartX, textY, textAreaWidth);
         }
       }
 
@@ -9182,28 +9153,22 @@ export async function initializeViewer(containerId: string = "container") {
 
       // Draw panel name (same logic as JPG)
       if (includeName && panelName) {
-        const minPaddingFromQR = 20;
-        const preferredPaddingFromEdge = 100;
-        const minPaddingFromEdge = 50;
+        // Dinesh: put every panel name right next to the QR code (left-aligned), in the
+        // lower area beside the QR, below the pre-printed logo.
+        const gapFromQR = 25;
+        const rightEdgePadding = 40;
 
-        const textAreaStartX = qrX + qrSize + minPaddingFromQR;
+        const textAreaStartX = qrX + qrSize + gapFromQR;
 
         ctx.fillStyle = '#000000';
-        ctx.textAlign = 'right';
+        ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
 
         let fontSize = 72;
         ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`;
 
-        let textAreaEndX = stickerWidth - preferredPaddingFromEdge;
-        let textAreaWidth = textAreaEndX - textAreaStartX;
-
-        let textWidth = ctx.measureText(panelName).width;
-
-        if (textWidth > textAreaWidth) {
-          textAreaEndX = stickerWidth - minPaddingFromEdge;
-          textAreaWidth = textAreaEndX - textAreaStartX;
-        }
+        const textAreaEndX = stickerWidth - rightEdgePadding;
+        const textAreaWidth = textAreaEndX - textAreaStartX;
 
         let lines = [panelName];
         let isMultiLine = false;
@@ -9265,10 +9230,9 @@ export async function initializeViewer(containerId: string = "container") {
 
         // The physical sticker has the UniQube logo pre-printed in the upper-right,
         // so keep that area clear and place the name in the original bottom-right zone
-        // (below where the 200px-tall logo used to be drawn at y = 20).
-        const reservedLogoBottom = 20 + 200 + 10;
-        const stickerBottom = stickerHeight - 10;
-        const verticalCenter = reservedLogoBottom + ((stickerBottom - reservedLogoBottom) / 2);
+        // (below where the 200px-tall logo used to be drawn at y = 20), aligned with
+        // the marked spot beside the bottom of the QR code.
+        const verticalCenter = 373;
 
         const lineHeight = fontSize * 1.1;
 
@@ -9276,29 +9240,11 @@ export async function initializeViewer(containerId: string = "container") {
           const line1Y = verticalCenter - (lineHeight / 2) + (fontSize * 0.1);
           const line2Y = verticalCenter + (lineHeight / 2) + (fontSize * 0.1);
 
-          const textX = textAreaEndX;
-
-          const width1 = ctx.measureText(lines[0]).width;
-          const width2 = ctx.measureText(lines[1]).width;
-
-          if (width1 < width2) {
-            const bottomLineStart = textX - width2;
-            const bottomLineCenter = bottomLineStart + (width2 / 2);
-            const topLineStart = bottomLineCenter - (width1 / 2);
-
-            ctx.textAlign = 'left';
-            ctx.fillText(lines[0], topLineStart, line1Y);
-
-            ctx.textAlign = 'right';
-            ctx.fillText(lines[1], textX, line2Y);
-          } else {
-            ctx.fillText(lines[0], textX, line1Y, textAreaWidth);
-            ctx.fillText(lines[1], textX, line2Y, textAreaWidth);
-          }
+          ctx.fillText(lines[0], textAreaStartX, line1Y, textAreaWidth);
+          ctx.fillText(lines[1], textAreaStartX, line2Y, textAreaWidth);
         } else {
           const textY = verticalCenter + (fontSize * 0.1);
-          const textX = textAreaEndX;
-          ctx.fillText(panelName, textX, textY, textAreaWidth);
+          ctx.fillText(panelName, textAreaStartX, textY, textAreaWidth);
         }
       }
 
