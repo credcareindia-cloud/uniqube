@@ -9076,8 +9076,12 @@ export async function initializeViewer(containerId: string = "container") {
         }
 
 
-        // No logo on the sticker (it is pre-printed), so centre the name vertically.
-        const verticalCenter = stickerHeight / 2;
+        // The physical sticker has the UniQube logo pre-printed in the upper-right,
+        // so keep that area clear and place the name in the original bottom-right zone
+        // (below where the 200px-tall logo used to be drawn at y = 20).
+        const reservedLogoBottom = 20 + 200 + 10;
+        const stickerBottom = stickerHeight - 10;
+        const verticalCenter = reservedLogoBottom + ((stickerBottom - reservedLogoBottom) / 2);
 
         const lineHeight = fontSize * 1.1;
 
@@ -9259,8 +9263,12 @@ export async function initializeViewer(containerId: string = "container") {
           });
         }
 
-        // No logo on the sticker (it is pre-printed), so centre the name vertically.
-        const verticalCenter = stickerHeight / 2;
+        // The physical sticker has the UniQube logo pre-printed in the upper-right,
+        // so keep that area clear and place the name in the original bottom-right zone
+        // (below where the 200px-tall logo used to be drawn at y = 20).
+        const reservedLogoBottom = 20 + 200 + 10;
+        const stickerBottom = stickerHeight - 10;
+        const verticalCenter = reservedLogoBottom + ((stickerBottom - reservedLogoBottom) / 2);
 
         const lineHeight = fontSize * 1.1;
 
