@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import './ProjectBrowserPanel.css';
 import { getBrowserApiBase } from '@/config/browserApi';
 import { extractPanelMark as extractRealBimsfMark } from '@/utils/panelMark';
+import { BulkQRModal } from '@/components/modals/BulkQRModal';
 
 export type BrowserDrawing = {
   id: string;
@@ -74,7 +75,12 @@ type TreePanel = {
   modelName?: string | null;
   expressId?: number | null;
   mark: string;
+  /** Panel Management groups this panel belongs to (e.g. BLOCKING) */
+  groups: Array<{ id: string; name: string }>;
 };
+
+/** A panel handed to the shared Panel Management bulk QR modal. */
+type BulkQrPanel = { id: string; name: string; tag?: string };
 
 type DiscKey = 'mep' | 'structure' | 'architecture';
 
@@ -275,6 +281,8 @@ export function ProjectBrowserPanel({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [selectedKey, setSelectedKey] = useState('');
   const [selection, setSelection] = useState<BrowserSelection>(null);
+  const [bulkQr, setBulkQr] = useState<{ label: string; panels: BulkQrPanel[]; panelIds: string[] } | null>(null);
+  const [bulkQrNotice, setBulkQrNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeTab && activeTab !== tab) setTab(activeTab);
@@ -342,6 +350,10 @@ export function ProjectBrowserPanel({
               modelName: p.model?.originalFilename || null,
               expressId: Number.isFinite(expressId as number) ? expressId : null,
               mark: extractPanelMark(p),
+              groups: (Array.isArray(p.groups) ? p.groups : [])
+                .map((g: any) => g?.group || g)
+                .filter((g: any) => g && g.id != null && g.name)
+                .map((g: any) => ({ id: String(g.id), name: String(g.name) })),
             };
           });
           setTreePanels(list);
@@ -754,6 +766,132 @@ export function ProjectBrowserPanel({
     }
   };
 
+  const normMark = (v: string | null | undefined) =>
+    String(v || '')
+      .replace(/^\*/, '')
+      .trim()
+      .toLowerCase();
+
+  /** BIMSF mark → physical panel record from GET /panels/:projectId/all (collapsed BIMSF rows). */
+  const panelRecordByMark = useMemo(() => {
+    const map = new Map<string, TreePanel>();
+    for (const p of treePanels) {
+      for (const k of [normMark(p.mark), normMark(p.name), normMark(p.tag)]) {
+        if (k && !map.has(k)) map.set(k, p);
+      }
+    }
+    return map;
+  }, [treePanels]);
+
+  const isPhysicalPanelRow = (p: BimsfTreePanel) =>
+    p.key !== 'doors_windows' &&
+    !isBimsfConnectorMark(p.displayName) &&
+    !isBimsfConnectorMark(p.key);
+
+  /** Same panel set as the 3D lists, de-duplicated across Architecture / MEP / Structure. */
+  const allBrowserPanels = useMemo(() => {
+    const map = new Map<string, BimsfTreePanel>();
+    for (const branch of PROJECT_TREE) {
+      for (const p of treePanelsByBranch[branch.id] || []) {
+        if (isPhysicalPanelRow(p) && !map.has(p.key)) map.set(p.key, p);
+      }
+    }
+    return [...map.values()].sort((a, b) =>
+      a.displayName.localeCompare(b.displayName, undefined, { numeric: true, sensitivity: 'base' })
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [treePanelsByBranch]);
+
+  const resolveBulkPanels = (rows: BimsfTreePanel[]) => {
+    const panels: BulkQrPanel[] = [];
+    const seen = new Set<string>();
+    let unresolved = 0;
+    for (const row of rows) {
+      if (!isPhysicalPanelRow(row)) continue;
+      const rec = panelRecordByMark.get(row.key) || panelRecordByMark.get(normMark(row.displayName));
+      if (!rec?.id) {
+        unresolved += 1;
+        continue;
+      }
+      const id = String(rec.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      // Print the Project Browser row name (BIMSF mark) on the sticker.
+      panels.push({ id, name: row.displayName || rec.name, tag: row.displayName || rec.tag || undefined });
+    }
+    return { panels, unresolved };
+  };
+
+  /** Panel Management groups (e.g. BLOCKING) restricted to panels shown in the Project Browser. */
+  const browserPanelGroups = useMemo(() => {
+    const byGroup = new Map<string, { id: string; name: string; rows: BimsfTreePanel[] }>();
+    for (const row of allBrowserPanels) {
+      const rec = panelRecordByMark.get(row.key) || panelRecordByMark.get(normMark(row.displayName));
+      for (const g of rec?.groups || []) {
+        let entry = byGroup.get(g.id);
+        if (!entry) {
+          entry = { id: g.id, name: g.name, rows: [] };
+          byGroup.set(g.id, entry);
+        }
+        entry.rows.push(row);
+      }
+    }
+    return [...byGroup.values()].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+    );
+  }, [allBrowserPanels, panelRecordByMark]);
+
+  const openBulkQr = (label: string, rows: BimsfTreePanel[]) => {
+    if (bulkQr) return; // already generating / open — ignore double clicks
+    const { panels, unresolved } = resolveBulkPanels(rows);
+    if (panels.length === 0) {
+      setBulkQrNotice(
+        rows.length === 0
+          ? 'No panels to download.'
+          : 'These panels are not linked to panel records yet, so QR codes cannot be generated.'
+      );
+      return;
+    }
+    setBulkQrNotice(
+      unresolved > 0
+        ? unresolved + ' panel' + (unresolved === 1 ? '' : 's') + ' in ' + label + ' skipped — not linked to a panel record.'
+        : null
+    );
+    // panelIds is computed once here so re-renders (e.g. the 1.5s BIMSF polling)
+    // never hand BulkQRModal a new selectedPanelIds array and re-trigger generation.
+    setBulkQr({ label, panels, panelIds: panels.map((p) => p.id) });
+  };
+
+  const renderBulkQrButton = (
+    label: string,
+    rows: BimsfTreePanel[],
+    opts: { text?: string; title?: string; compact?: boolean } = {}
+  ) => {
+    const { panels } = resolveBulkPanels(rows);
+    const disabled = panels.length === 0 || !!bulkQr;
+    return (
+      <button
+        type="button"
+        className={'pb-bulk-qr-btn' + (opts.compact ? ' is-compact' : '')}
+        disabled={disabled}
+        title={
+          panels.length === 0
+            ? 'No panels to download'
+            : opts.title || 'Download QR stickers for ' + panels.length + ' panel' + (panels.length === 1 ? '' : 's')
+        }
+        aria-label={opts.title || opts.text || 'Download All QR'}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openBulkQr(label, rows);
+        }}
+      >
+        <i className={'fas ' + (bulkQr ? 'fa-spinner fa-spin' : 'fa-qrcode')} aria-hidden />
+        <span>{opts.text || 'Download All QR'}</span>
+      </button>
+    );
+  };
+
   if (!open) return null;
 
   return (
@@ -873,6 +1011,33 @@ export function ProjectBrowserPanel({
 
         {!loading && !error && tab === 'tree' && (
           <div className="pb-list pb-tree">
+            <div className="pb-bulk-qr-bar">
+              <div className="pb-bulk-qr-row">
+                {renderBulkQrButton('all panels', allBrowserPanels, {
+                  text: 'Download All QR (' + resolveBulkPanels(allBrowserPanels).panels.length + ')',
+                  title: 'Download QR stickers for all panels in the Project Browser',
+                })}
+              </div>
+              {browserPanelGroups.length > 0 && (
+                <div className="pb-bulk-qr-groups" aria-label="Download QR codes by group">
+                  <span className="pb-bulk-qr-groups-label">Groups:</span>
+                  {browserPanelGroups.map((g) => (
+                    <span key={g.id} className="pb-bulk-qr-group">
+                      {renderBulkQrButton('group ' + g.name, g.rows, {
+                        text: 'QR: ' + g.name + ' (' + resolveBulkPanels(g.rows).panels.length + ')',
+                        title: 'Download QR stickers for group ' + g.name,
+                        compact: true,
+                      })}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {bulkQrNotice && (
+                <div className="pb-bulk-qr-notice" role="status">
+                  {bulkQrNotice}
+                </div>
+              )}
+            </div>
             {PROJECT_TREE.map((node) => {
               const key = `tree:${node.id}`;
               const openNode = isGroupOpen(key, false);
@@ -920,18 +1085,25 @@ export function ProjectBrowserPanel({
                         const count = is3d || isConnectors ? panels.length : list.length;
                         return (
                           <div key={child.id} className="pb-tree-kind">
-                            <button
-                              type="button"
-                              className="pb-group-btn pb-tree-kind-btn"
-                              onClick={() => toggleGroup(childKey, false)}
-                              aria-expanded={childOpen}
-                            >
-                              <i
-                                className={`fas fa-chevron-${childOpen ? 'down' : 'right'}`}
-                              />
-                              <span>{child.label}</span>
-                              <span className="pb-group-count">{count}</span>
-                            </button>
+                            <div className="pb-tree-kind-head">
+                              <button
+                                type="button"
+                                className="pb-group-btn pb-tree-kind-btn"
+                                onClick={() => toggleGroup(childKey, false)}
+                                aria-expanded={childOpen}
+                              >
+                                <i
+                                  className={`fas fa-chevron-${childOpen ? 'down' : 'right'}`}
+                                />
+                                <span>{child.label}</span>
+                                <span className="pb-group-count">{count}</span>
+                              </button>
+                              {is3d &&
+                                renderBulkQrButton(node.label + ' 3D panels', panels, {
+                                  title: 'Download QR stickers for all ' + node.label + ' 3D panels',
+                                  compact: true,
+                                })}
+                            </div>
                             {childOpen && (
                               <div className="pb-tree-views">
                                 {is3d || isConnectors ? (
@@ -1125,6 +1297,18 @@ export function ProjectBrowserPanel({
           </div>
         )}
       </footer>
+      {bulkQr && (
+        <BulkQRModal
+          isOpen={!!bulkQr}
+          onClose={() => {
+            setBulkQr(null)
+            setBulkQrNotice(null)
+          }}
+          panels={bulkQr.panels}
+          selectedPanelIds={bulkQr.panelIds}
+          projectId={projectId}
+        />
+      )}
     </aside>
   );
 }

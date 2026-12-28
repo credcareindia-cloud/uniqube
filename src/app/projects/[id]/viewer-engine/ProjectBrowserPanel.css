@@ -974,3 +974,94 @@
     gap: 4px;
   }
 }
+
+/* Bulk QR download (Project Browser panel list) */
+.pb-bulk-qr-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 8px 6px;
+  border-bottom: 1px solid rgba(1, 1, 39, 0.1);
+  margin-bottom: 6px;
+}
+
+.pb-bulk-qr-row {
+  display: flex;
+}
+
+.pb-bulk-qr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #010127;
+  background: #010127;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pb-bulk-qr-btn:hover:not(:disabled) {
+  background: #1b1b4d;
+}
+
+.pb-bulk-qr-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pb-bulk-qr-btn.is-compact {
+  width: auto;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border-color: rgba(1, 1, 39, 0.2);
+  background: #fff;
+  color: #010127;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pb-bulk-qr-btn.is-compact:hover:not(:disabled) {
+  background: #fff6eb;
+  border-color: #010127;
+}
+
+.pb-bulk-qr-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.pb-bulk-qr-groups-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #4a4a6a;
+  margin-right: 2px;
+}
+
+.pb-bulk-qr-notice {
+  font-size: 11px;
+  color: #92400e;
+}
+
+.pb-tree-kind-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pb-tree-kind-head .pb-group-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.pb-tree-kind-head .pb-bulk-qr-btn {
+  flex-shrink: 0;
+  margin-right: 6px;
+}
