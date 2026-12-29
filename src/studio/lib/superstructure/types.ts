@@ -89,6 +89,8 @@ export interface HrsDecision {
   kgPerM: number | null
   lengthMm: number | null
   quantity: number | null
+  /** Sized from span and load by the estimate. Cleared as soon as a person changes it. */
+  auto?: boolean
 }
 
 export interface HrsManual {
@@ -100,6 +102,7 @@ export interface HrsManual {
   lengthMm: number | null
   quantity: number
   directKg: number | null
+  auto?: boolean
 }
 
 export type AllowanceMode = 'percent' | 'fixed_kg' | 'fixed_kg_per_unit'
@@ -125,10 +128,6 @@ export interface SuperOverrides {
   hrsDecisions: Record<string, HrsDecision>
   hrsManual: HrsManual[]
   allowances: AllowanceRow[]
-  /** Amber flags acknowledged by the engineer (flag keys). */
-  acknowledged: string[]
-  approvedBy: string | null
-  approvedAt: string | null
   changeLog: ChangeLogEntry[]
 }
 

@@ -27,7 +27,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { CubeLoader } from '@/components/ui/CubeLoader'
+import { ProjectDetailSkeleton } from '@/components/ui/Skeletons'
+import { Skeleton } from '@/components/ui/skeleton'
 import { CreateStatusModal } from '@/components/modals/CreateStatusModal'
 import { CreateGroupModal } from '@/components/modals/CreateGroupModal'
 import { EditPanelModal } from '@/components/modals/EditPanelModal'
@@ -39,6 +40,8 @@ import { StatusManagementTab } from '@/components/project-tabs/StatusManagementT
 import { GroupManagementTab } from '@/components/project-tabs/GroupManagementTab'
 import { PanelManagementTab } from '@/components/project-tabs/PanelManagementTab'
 import { ProjectDetailsTab } from '@/components/project-tabs/ProjectDetailsTab'
+import { estimateEntryPath } from '@/estimation/activeSystems'
+import { readProjectProduct } from '@/products'
 import { MultiFileModelCreation } from '@/components/projects/MultiFileModelCreation'
 import { ProjectDocumentsTab } from '@/components/project-tabs/DocsTab'
 import { EditProjectModal } from '@/components/modals/EditProjectModal'
@@ -65,6 +68,7 @@ interface ProjectData {
   status: string
   stage?: ProjectStage
   buildSystem?: BuildSystem
+  product?: string | null
   createdAt: string
   updatedAt: string
   metadata?: Record<string, unknown> | null
@@ -133,24 +137,24 @@ interface CustomStatus {
 // Status configuration for badges - using panel status config
 const statusConfig = {
   // Project statuses (uppercase)
-  'PLANNING': { label: 'Planning', variant: 'neutral' as const, icon: Clock, color: '#8B5CF6' },
+  'PLANNING': { label: 'Planning', variant: 'secondary' as const, icon: Clock, color: '#8B5CF6' },
   'ACTIVE': { label: 'Active', variant: "default" as const, icon: CheckCircle, color: '#3B82F6' },
   'ON_HOLD': { label: 'On Hold', variant: 'warning' as const, icon: Clock, color: '#F59E0B' },
-  'COMPLETED': { label: 'Completed', variant: 'completed' as const, icon: CheckCircle, color: '#10B981' },
+  'COMPLETED': { label: 'Completed', variant: 'success' as const, icon: CheckCircle, color: '#10B981' },
   // 'CANCELLED': { label: 'Cancelled', variant: 'warning' as const, icon: AlertCircle, color: '#EF4444' },
   // Model statuses (uppercase)
-  'READY': { label: 'Ready', variant: 'completed' as const, icon: CheckCircle, color: '#10B981' },
+  'READY': { label: 'Ready', variant: 'success' as const, icon: CheckCircle, color: '#10B981' },
   'PROCESSING': { label: 'Processing', variant: 'warning' as const, icon: Clock, color: '#F59E0B' },
-  'UPLOADED': { label: 'Uploaded', variant: 'neutral' as const, icon: Package, color: '#8B5CF6' },
+  'UPLOADED': { label: 'Uploaded', variant: 'secondary' as const, icon: Package, color: '#8B5CF6' },
   'FAILED': { label: 'Failed', variant: 'warning' as const, icon: AlertCircle, color: '#EF4444' },
   // Transformed statuses (lowercase with hyphens from backend)
-  'planning': { label: 'Planning', variant: 'neutral' as const, icon: Clock, color: '#8B5CF6' },
+  'planning': { label: 'Planning', variant: 'secondary' as const, icon: Clock, color: '#8B5CF6' },
   'active': { label: 'Active', variant: "default" as const, icon: CheckCircle, color: '#3B82F6' },
   'on-hold': { label: 'On Hold', variant: 'warning' as const, icon: Clock, color: '#F59E0B' },
-  'completed': { label: 'Completed', variant: 'completed' as const, icon: CheckCircle, color: '#10B981' },
+  'completed': { label: 'Completed', variant: 'success' as const, icon: CheckCircle, color: '#10B981' },
   // 'cancelled': { label: 'Cancelled', variant: 'warning' as const, icon: AlertCircle, color: '#EF4444' },
   // Model statuses (lowercase)
-  'ready': { label: 'Ready', variant: 'completed' as const, icon: CheckCircle, color: '#10B981' },
+  'ready': { label: 'Ready', variant: 'success' as const, icon: CheckCircle, color: '#10B981' },
   'processing': { label: 'Processing', variant: 'warning' as const, icon: Clock, color: '#F59E0B' },
   'error': { label: 'Error', variant: 'warning' as const, icon: AlertCircle, color: '#EF4444' }
 }
@@ -814,8 +818,8 @@ export default function ProjectDetailPage() {
   })
 
   // Handle group detail view
-  const handleViewGroup = (group: Group) => {
-    setSelectedGroup(group)
+  const handleViewGroup = (group: Group | { id: string; name: string; description?: string; status: string; metadata?: { type?: string }; _count?: { panels?: number; panelGroups?: number } }) => {
+    setSelectedGroup(group as Group)
     setShowGroupDetail(true)
   }
 
@@ -1021,7 +1025,7 @@ export default function ProjectDetailPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          projectId: parseInt(id),
+          projectId: parseInt(id ?? '', 10),
           statusId,
           panelIds: Array.from(selectedPanels)
         })
@@ -1277,7 +1281,7 @@ export default function ProjectDetailPage() {
   }
 
   if (loading) {
-    return <CubeLoader text={project ? `LOADING ${project.name.toUpperCase()}` : 'LOADING PROJECT'} />
+    return <ProjectDetailSkeleton />
   }
 
   if (!permissions.canView) {
@@ -1308,7 +1312,7 @@ export default function ProjectDetailPage() {
                 <p className="text-slate-600 mb-4">{error || 'Project could not be loaded'}</p>
                 <Button
                   onClick={() => navigate('/projects')}
-                  variant="primary"
+                  variant="default"
                   className="flex items-center gap-2"
                 >
                   <ArrowLeft className="h-4 w-4" />
@@ -1479,8 +1483,12 @@ export default function ProjectDetailPage() {
             {permissions.pages.estimate && (
               <button
                 type="button"
-                onClick={() => window.open(`/projects/${id}/estimate`, '_blank', 'noopener,noreferrer')}
-                className="pb-3 text-sm font-medium transition-colors relative whitespace-nowrap text-slate-500 hover:text-slate-700"
+                onClick={() => window.open(estimateEntryPath({
+                  projectId: id!,
+                  product: project ? readProjectProduct(project) : null,
+                  quoteId: typeof project?.metadata?.quoteRequestId === 'string' ? project.metadata.quoteRequestId : null,
+                }), '_blank', 'noopener,noreferrer')}
+                className="pb-3 text-sm font-semibold transition-colors relative whitespace-nowrap text-[var(--uq-navy)] hover:text-[var(--uq-ink)]"
               >
                 Estimation
               </button>
@@ -1561,7 +1569,7 @@ export default function ProjectDetailPage() {
           {activeTab === 'groups' && (
             <GroupManagementTab
               key={groupRefreshKey}
-              projectId={parseInt(id)}
+              projectId={parseInt(id ?? '', 10)}
               onCreateGroup={() => setShowCreateGroupModal(true)}
               onViewGroup={handleViewGroup}
               refreshKey={groupRefreshKey}
@@ -1573,7 +1581,7 @@ export default function ProjectDetailPage() {
           )}
 
           {activeTab === 'panels' && (
-            <PanelManagementTab projectId={parseInt(id)} />
+            <PanelManagementTab projectId={parseInt(id ?? '', 10)} />
           )}
 
           {activeTab === 'drawings' && (
@@ -1704,7 +1712,7 @@ export default function ProjectDetailPage() {
               <h3 className="text-xl font-bold text-slate-900 uppercase tracking-wider">STATUS MANAGEMENT</h3>
               <div className="flex items-center gap-2">
                 <Button 
-                  variant="primary" 
+                  variant="default" 
                   size="sm"
                   onClick={() => setShowCreateStatusModal(true)}
                 >
@@ -1884,7 +1892,7 @@ export default function ProjectDetailPage() {
                         <Button variant="secondary" size="sm" onClick={() => setShowStatusDetail(false)}>
                           Close
                         </Button>
-                        <Button variant="primary" size="sm">
+                        <Button variant="default" size="sm">
                           Update Status
                         </Button>
                       </div>
@@ -2043,7 +2051,7 @@ export default function ProjectDetailPage() {
                       Close
                     </Button>
                     <Button
-                      variant="primary"
+                      variant="default"
                       size="sm"
                       onClick={() => {
                         setShowGroupDetail(false)

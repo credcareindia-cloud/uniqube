@@ -46,7 +46,7 @@ export function agentFrom(route: AppRoute): AgentFocus {
   return route.kind === 'project' && route.agent ? route.agent : 'foundation'
 }
 
-const ESTIMATE_SECTION = 'foundation|structure|architecture|mep|boq|dry-cost|costing|packages|offer|rules|settings|studio|memory|revisions|documents'
+const ESTIMATE_SECTION = 'foundation|structure|architecture|mep|boq|dry-cost|costing|packages|offer|rules|settings|studio|memory|revisions|documents|factory|lgs|measure'
 
 export function parseEstimateLocation(pathname: string): { screen: OsScreen; agent: AgentFocus } | null {
   const path = pathname.replace(/\/+$/, '') || '/'
@@ -67,6 +67,8 @@ export function parseEstimateLocation(pathname: string): { screen: OsScreen; age
   if (section === 'studio' || section === 'memory') return { screen: 'memory', agent: 'foundation' }
   if (section === 'revisions') return { screen: 'revisions', agent: 'foundation' }
   if (section === 'documents') return { screen: 'documents', agent: 'foundation' }
+  if (section === 'measure') return { screen: 'measure', agent: 'foundation' }
+  if (section === 'factory' || section === 'lgs') return { screen: 'factory', agent: 'foundation' }
   return { screen: 'documents', agent: 'foundation' }
 }
 
@@ -82,7 +84,9 @@ export function estimateLocation(numericProjectId: string, screen: OsScreen, age
   if (screen === 'setup') return `${base}/settings`
   if (screen === 'memory') return `${base}/memory`
   if (screen === 'revisions') return `${base}/revisions`
+  if (screen === 'measure') return `${base}/measure`
   if (screen === 'guide' || screen === 'documents') return `${base}/documents`
+  if (screen === 'factory') return `${base}/factory`
   return base
 }
 

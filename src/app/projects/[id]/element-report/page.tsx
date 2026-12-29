@@ -6,7 +6,7 @@ import * as LucideIcons from 'lucide-react'
 import { getLucideIconName } from '@/utils/iconMapping'
 import { useAuth } from '@/contexts/AuthContext'
 import { useRBAC } from '@/contexts/RBACContext'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { ReportSkeleton } from '@/components/ui/Skeletons'
 
 interface Status {
     id: string
@@ -342,8 +342,8 @@ export default function ElementReportPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-                <QubeCharacter moment="auto" size={150} caption />
+            <div className="min-h-screen bg-slate-50">
+                <ReportSkeleton />
             </div>
         )
     }

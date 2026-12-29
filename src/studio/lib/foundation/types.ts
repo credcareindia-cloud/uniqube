@@ -19,6 +19,38 @@ export interface Opening {
   width: number
   /** Start position along the wall axis, mm (absolute plan coordinate). */
   position: number
+  /** From the door and window list. Null uses the height in Settings. */
+  height?: number | null
+  tag?: string
+  name?: string
+}
+
+/** One type of door or window on one side of the building. */
+export interface OpeningRow {
+  id: string
+  /** As the drawing names it, for example W1. Empty when there is no schedule. */
+  tag: string
+  kind: 'door' | 'window' | 'gap'
+  description: string
+  widthMm: number
+  /** Null uses the height in Settings. */
+  heightMm: number | null
+  qty: number
+  external: boolean
+  /** Price list type, when somebody chose another one. */
+  rate?: string
+  /** Where each one is on the plan. Fewer than `qty` when some could not be placed. */
+  marks: PtMm[]
+}
+
+export interface OpeningList {
+  from: 'schedule' | 'plan'
+  sheet: string | null
+  /** The quantities are for the whole building, not for this floor. */
+  wholeBuilding: boolean
+  rows: OpeningRow[]
+  /** Plan-gap rows kept beside a schedule so neither source is discarded. */
+  planRows?: OpeningRow[]
 }
 
 export type RoomCategory = 'habitable' | 'wet' | 'corridor' | 'balcony' | 'stair' | 'lift' | 'shaft' | 'void' | 'store'
@@ -186,8 +218,6 @@ export interface EngineerOverrides {
   /** Engineer confirmed the page scale for PI-04 when written dims disagree or are imperial. */
   scaleConfirmed: boolean
   /** Review gate approval (RG-03). */
-  approvedBy: string | null
-  approvedAt: string | null
   changeLog: Array<{ at: string; user: string; entity: string; from: string; to: string }>
 }
 
@@ -212,6 +242,8 @@ export interface LevelInfo {
 
 export interface EngineResult {
   version: string
+  /** Doors and windows, from the client's schedule or the gaps in the walls. */
+  openings?: OpeningList
   parameterSetVersion: string
   ranAt: string
   level: LevelInfo

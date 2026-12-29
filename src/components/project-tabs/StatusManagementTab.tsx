@@ -12,7 +12,7 @@ import { ConfirmDeleteModal } from '@/components/modals/ConfirmDeleteModal'
 import { toast } from '@/components/ui/use-toast'
 import { getLucideIconName } from '@/utils/iconMapping'
 import { getApiUrl } from '@/config/api'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { CardGridSkeleton } from '@/components/ui/Skeletons'
 
 interface CustomStatus {
   id: string
@@ -304,9 +304,7 @@ export function StatusManagementTab({
 
   if (loading) {
     return (
-      <div className="bg-white rounded-lg border border-slate-200 p-12 flex flex-col items-center">
-        <QubeCharacter moment="auto" size={112} caption />
-      </div>
+      <CardGridSkeleton label="Loading statuses" />
     )
   }
 
@@ -444,7 +442,13 @@ export function StatusManagementTab({
             setShowPanelDetail(false)
             setSelectedPanel(null)
           }}
-          panel={selectedPanel}
+          panel={{
+            ...selectedPanel,
+            projectId,
+            status: selectedPanel.status as any,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          }}
           onEdit={() => {
             console.log('Edit panel:', selectedPanel.id)
             console.log('Selected panel data:', selectedPanel)

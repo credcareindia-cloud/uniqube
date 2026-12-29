@@ -1,0 +1,12 @@
+{
+  "note": "Isolated QTO evidence. Opening areas disagree on purpose. Unnamed extra terms stay unnamed.",
+  "openingSources": [
+    { "id": "schedule", "label": "Door and window schedule", "areaM2": 48.2, "provenance": "schedule sheet, isolated fixture" },
+    { "id": "plan-gaps", "label": "Wall gaps on plan", "areaM2": 51.6, "provenance": "plan openings, isolated fixture" },
+    { "id": "qto", "label": "QTO openings", "areaM2": 47.9, "provenance": "quantity takeoff, isolated fixture" }
+  ],
+  "unnamedTerms": [
+    { "id": "extra-1", "label": "", "qty": 12, "unit": "m²", "source": "qto workbook extra column" },
+    { "id": "extra-2", "label": "", "qty": 3, "unit": "nr", "source": "qto workbook extra column" }
+  ]
+}

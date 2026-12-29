@@ -1,15 +1,20 @@
 /**
- * Browser-side runner for the superstructure engine: loads the project state, reads the approved
- * foundation result, runs the engine and persists inputs, engineer decisions and the last result.
+ * Browser-side runner for the superstructure engine: loads the project state, reads the foundation
+ * result, runs the engine and persists inputs, engineer decisions and the last result.
  */
 import { apiJson } from '../api'
 import { loadEngineState } from '../foundation/run'
 import type { EngineResult } from '../foundation/types'
 import { EMPTY_SUPER_OVERRIDES, defaultInputs, defaultLevelRow, runSuperstructure } from './engine.ts'
+import { withAutoBeams } from './autoBeams'
 import { defaultAllowances } from './rules.ts'
 import type { LevelRow, SuperInputs, SuperOverrides, SuperResult } from './types.ts'
 
+/** Raise this when a rule changes, so saved projects are worked out again. */
+export const SUPER_RUN_VERSION = 2
+
 export interface SuperState {
+  version?: number
   inputs: SuperInputs
   overrides: SuperOverrides
   result: SuperResult | null
@@ -32,38 +37,24 @@ function withDefaults(parsed: Partial<SuperState>, storeyCount: number): SuperSt
     ...(parsed.overrides ?? {}),
     allowances: parsed.overrides?.allowances?.length ? parsed.overrides.allowances : defaultAllowances(),
   }
-  return { inputs, overrides, result: parsed.result ?? null }
+  return { version: parsed.version, inputs, overrides, result: parsed.result ?? null }
 }
 
 export async function loadSuperState(projectId: string, storeyCount: number): Promise<SuperState> {
-  try {
-    const remote = await apiJson<Partial<SuperState> | null>(`/api/projects/${projectId}/superstructure`)
-    if (remote?.inputs) return withDefaults(remote, storeyCount)
-  } catch {
-    /* database down: start fresh */
-  }
-  return withDefaults({}, storeyCount)
+  const remote = await apiJson<Partial<SuperState> | null>(`/api/projects/${projectId}/superstructure`)
+  return withDefaults(remote?.inputs ? remote : {}, storeyCount)
 }
 
 export async function saveSuperState(projectId: string, state: SuperState) {
-  let saved = state
-  try {
-    await apiJson(`/api/projects/${projectId}/superstructure`, { method: 'PUT', body: JSON.stringify(state) })
-  } catch {
-    saved = { ...state, result: null }
-    await apiJson(`/api/projects/${projectId}/superstructure`, { method: 'PUT', body: JSON.stringify(saved) })
-  }
-  // Pricing reads the measured steel; keep it in step with what was stored.
-  const { syncMeasuredSteel } = await import('../measured')
-  syncMeasuredSteel(projectId, saved)
+  await apiJson(`/api/projects/${projectId}/superstructure`, { method: 'PUT', body: JSON.stringify(state) })
   const { bumpSidebarMarks } = await import('../sidebarMarks')
   bumpSidebarMarks()
 }
 
-/** The approved (or at least run) foundation result this project's superstructure builds on. */
-export async function loadFoundationForSuper(projectId: string): Promise<{ result: EngineResult | null; approved: boolean; storeyCount: number }> {
+/** The foundation result this project's superstructure builds on. */
+export async function loadFoundationForSuper(projectId: string): Promise<{ result: EngineResult | null; storeyCount: number }> {
   const state = await loadEngineState(projectId)
-  return { result: state.result, approved: Boolean(state.overrides.approvedBy), storeyCount: state.inputs.storeyCount }
+  return { result: state.result, storeyCount: state.inputs.storeyCount }
 }
 
 /** Resize the level table, keeping the rows already filled in. */
@@ -80,6 +71,7 @@ export function resizeLevels(levels: LevelRow[], count: number): LevelRow[] {
 }
 
 export function runSuper(state: SuperState, foundation: EngineResult): SuperState {
-  const result = runSuperstructure({ foundation, inputs: state.inputs, overrides: state.overrides })
-  return { ...state, result }
+  const overrides = withAutoBeams(foundation, state.inputs, state.overrides)
+  const result = runSuperstructure({ foundation, inputs: state.inputs, overrides })
+  return { ...state, version: SUPER_RUN_VERSION, overrides, result }
 }

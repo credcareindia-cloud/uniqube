@@ -11,7 +11,8 @@
     "check:architecture": "node scripts/check-architecture-rules.ts",
     "preview": "vite preview",
     "vercel-build": "vite build",
-    "test:estimation": "node --import ./scripts/register-ts.mjs --test scripts/estimation.test.ts",
+    "test:estimation": "node --import ./scripts/register-ts.mjs --test scripts/estimation.test.ts scripts/rate-card.test.ts scripts/pricing-library.test.ts scripts/restore-drawing.test.ts scripts/geometry-selection.test.ts scripts/estimator-prefill.test.ts scripts/scope-reconcile.test.ts",
+    "test:pricing-library": "node --import ./scripts/register-ts.mjs --test scripts/pricing-library.test.ts scripts/pricing-library-api.test.ts",
     "check:rules-drift": "python3 ../../revitPlugins/tools/check_rules_drift.py"
   },
   "dependencies": {

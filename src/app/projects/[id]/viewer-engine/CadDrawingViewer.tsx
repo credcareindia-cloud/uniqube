@@ -306,7 +306,7 @@ export function CadDrawingViewer({
     }> = [];
     let nonEmpty = 0;
     const nonEmptyNames = new Set<string>();
-    for (const layer of viewer.GetLayers(true)) {
+    for (const layer of viewer.GetLayers()) {
       nonEmpty += 1;
       nonEmptyNames.add(layer.name);
       layerList.push({
@@ -314,15 +314,6 @@ export function CadDrawingViewer({
         displayName: layer.displayName || layer.name,
         visible: true,
         hasGeometry: true,
-      });
-    }
-    for (const layer of viewer.GetLayers(false)) {
-      if (nonEmptyNames.has(layer.name)) continue;
-      layerList.push({
-        name: layer.name,
-        displayName: layer.displayName || layer.name,
-        visible: true,
-        hasGeometry: false,
       });
     }
     layerList.sort((a, b) => {

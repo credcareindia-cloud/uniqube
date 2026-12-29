@@ -7,6 +7,9 @@ import { listKnownClients, rememberClient } from '../lib/projectLibrary'
 import type { JobInputs } from '../types'
 import clsx from 'clsx'
 import { Building2, Calendar, Check, FileText, Layers, MapPin, Upload } from 'lucide-react'
+import { RequestEstimateDetails } from '@/components/estimation/RequestEstimateBanner'
+import { EstimatorInputsCard } from './EstimatorInputsCard'
+import { markTypedInputs } from '../lib/estimatorPrefill'
 import { LGS_SPEC, PART_SPEC, ROLL_SPEC, chosenLabels } from '../data/buildSpec'
 import { SpecTree } from './SpecTree'
 import { ELEMENT_RATE_SEEDS, floorName } from '../lib/elements'
@@ -74,10 +77,23 @@ export function CreateEstimatePage({
     buildingType?: string
     levels?: number
     gfaM2?: number
+    gfaSource?: 'typed' | 'measured' | 'assumed' | 'none'
+    elements?: string[]
+    assumed?: string[]
     currency?: string
     marginPct?: number
     commissionPct?: number
+    overheadPct?: number
+    financePct?: number
+    contingencyPct?: number
+    designPct?: number
+    buildUpMethod?: Commercials['buildUpMethod']
+    commercialsReviewedAt?: string
     jobInputs?: JobInputs
+    includeSteelAllowance?: boolean
+    includeMep?: boolean
+    includeInstallation?: boolean
+    includeLogistics?: boolean
   }
   existingDrawings?: number
   showUpload?: boolean
@@ -99,22 +115,22 @@ export function CreateEstimatePage({
   const [currency, setCurrency] = useState(initial?.currency || 'AED')
   const [unit, setUnit] = useState<'m2' | 'sqft'>(initial?.jobInputs?.measurementUnit ?? 'm2')
   const [start, setStart] = useState(initial?.jobInputs?.quoteValidUntil || defaultQuoteValidUntil())
-  const [doorHeight, setDoorHeight] = useState<number | ''>(initial?.jobInputs?.doorHeightMm ?? 2100)
-  const [windowHeight, setWindowHeight] = useState<number | ''>(initial?.jobInputs?.windowHeightMm ?? 1200)
-  const [plinth, setPlinth] = useState<number | ''>(initial?.jobInputs?.plinthAboveNglMm ?? 450)
-  const [soil, setSoil] = useState<number | ''>(initial?.jobInputs?.soilBearingKpa ?? 150)
-  const [lineLoad, setLineLoad] = useState<number | ''>(initial?.jobInputs?.lineLoadKnM ?? 40)
-  const [cooling, setCooling] = useState<number | ''>(initial?.jobInputs?.coolingWm2 ?? 180)
+  const [doorHeight, setDoorHeight] = useState<number | ''>(initial?.jobInputs?.doorHeightMm ?? '')
+  const [windowHeight, setWindowHeight] = useState<number | ''>(initial?.jobInputs?.windowHeightMm ?? '')
+  const [plinth, setPlinth] = useState<number | ''>(initial?.jobInputs?.plinthAboveNglMm ?? '')
+  const [soil, setSoil] = useState<number | ''>(initial?.jobInputs?.soilBearingKpa ?? '')
+  const [lineLoad, setLineLoad] = useState<number | ''>(initial?.jobInputs?.lineLoadKnM ?? '')
+  const [cooling, setCooling] = useState<number | ''>(initial?.jobInputs?.coolingWm2 ?? '')
   const [levels, setLevels] = useState<number | ''>(initial?.levels ?? '')
   const [gfa, setGfa] = useState<number | ''>(initial?.gfaM2 && initial.gfaM2 > 0 ? initial.gfaM2 : '')
   const [page, setPage] = useState<'select' | 'details'>('select')
-  const [systems, setSystems] = useState<StructuralSystem[]>([])
-  const [openings, setOpenings] = useState<Array<'doors' | 'facade'>>([])
+  const [systems, setSystems] = useState<StructuralSystem[]>(() => (initial?.includeSteelAllowance ? ['lgs'] : []))
+  const [openings, setOpenings] = useState<Array<'doors' | 'facade'>>(() => (initial?.elements?.some((id) => id === 'door' || id === 'window') ? ['doors'] : []))
   const [picked, setPicked] = useState<string[]>([])
   const pickedSet = useMemo(() => new Set(picked), [picked])
   const [finishOn, setFinishOn] = useState(false)
   const [finishMode, setFinishMode] = useState<'shell-core' | 'custom'>('shell-core')
-  const [mepOn, setMepOn] = useState(false)
+  const [mepOn, setMepOn] = useState(Boolean(initial?.includeMep))
   const [mepMode, setMepMode] = useState<'first-fix' | 'custom'>('first-fix')
   const parts = useMemo<BuildingPart[]>(
     () => ['walls', 'floors', 'roof', 'finishes', ...(openings.includes('doors') ? (['doors'] as const) : []), ...(openings.includes('facade') ? (['facade'] as const) : [])],
@@ -122,7 +138,7 @@ export function CreateEstimatePage({
   )
   const finishing: FinishingScope = !finishOn ? 'none' : finishMode === 'shell-core' ? 'shell' : 'full'
   const mep: MepScope = !mepOn ? 'none' : mepMode === 'custom' ? 'full' : 'basic'
-  const [includeSub, setIncludeSub] = useState(false)
+  const [includeSub, setIncludeSub] = useState(Boolean(initial?.elements?.includes('foundation')))
   const [foundation, setFoundation] = useState<FoundationType[]>([])
   const specLabels = useMemo(() => {
     const steel = [
@@ -134,13 +150,33 @@ export function CreateEstimatePage({
     return [...steel, ...build, ...found]
   }, [pickedSet, systems, parts, includeSub, foundation])
   const [wastage, setWastage] = useState(true)
-  const [logistics, setLogistics] = useState(true)
-  const [installation, setInstallation] = useState(true)
+  const [logistics, setLogistics] = useState(initial?.includeLogistics ?? true)
+  const [installation, setInstallation] = useState(initial?.includeInstallation ?? true)
   const [margin, setMargin] = useState(initial?.marginPct ?? 15)
   const [external, setExternal] = useState(initial?.commissionPct != null ? initial.commissionPct / 2 : 3.5)
   const [internal, setInternal] = useState(initial?.commissionPct != null ? initial.commissionPct / 2 : 3.5)
+  const [overhead, setOverhead] = useState(initial?.overheadPct ?? 15)
+  const [finance, setFinance] = useState(initial?.financePct ?? 2)
+  const [contingency, setContingency] = useState(initial?.contingencyPct ?? 2)
+  const [design, setDesign] = useState(initial?.designPct ?? 2)
+  const [method, setMethod] = useState<Commercials['buildUpMethod']>(initial?.buildUpMethod ?? 'studio-v1')
+  const [commercialsReviewed, setCommercialsReviewed] = useState(Boolean(initial?.commercialsReviewedAt))
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (initial?.gfaM2 && initial.gfaM2 > 0) setGfa(initial.gfaM2)
+    if (initial?.levels != null) setLevels(initial.levels)
+    if (initial?.client) setClient(initial.client)
+    if (initial?.location) setLocation(initial.location)
+    if (initial?.buildingType) setProjectType(initial.buildingType)
+    if (initial?.includeSteelAllowance) setSystems((current) => (current.includes('lgs') ? current : [...current, 'lgs']))
+    if (initial?.includeMep) setMepOn(true)
+    if (initial?.elements?.includes('foundation')) setIncludeSub(true)
+    if (initial?.elements?.some((id) => id === 'door' || id === 'window')) {
+      setOpenings((current) => (current.includes('doors') ? current : [...current, 'doors']))
+    }
+  }, [initial?.gfaM2, initial?.levels, initial?.client, initial?.location, initial?.buildingType, initial?.includeSteelAllowance, initial?.includeMep, initial?.elements])
 
   const input: PreviewInput = {
     gfaM2: 0,
@@ -198,6 +234,14 @@ export function CreateEstimatePage({
     currency,
     marginPct: margin,
     commissionPct: external + internal,
+    overheadPct: overhead,
+    financePct: finance,
+    contingencyPct: contingency,
+    designPct: design,
+    buildUpMethod: method,
+    buildUpVersion: method,
+    commercialsReviewedAt: commercialsReviewed ? new Date().toISOString().slice(0, 10) : '',
+    assumptionNote: commercialsReviewed ? 'Reviewed for this project.' : 'Provisional studio figures. Review method and percentages for this project before an offer.',
     includeInstallation: installation,
     includeLogistics: logistics,
     includePrelims: true,
@@ -218,10 +262,6 @@ export function CreateEstimatePage({
     const area = Number(gfa) || 0
     if (levels === '' || !Number.isInteger(levelCount) || levelCount < 0 || levelCount > 5) {
       setError('Choose the number of levels.')
-      return
-    }
-    if (pdfFiles.length === 0 && existingDrawings === 0) {
-      setError('Upload at least one PDF drawing before starting estimation.')
       return
     }
     setError(null)
@@ -266,22 +306,8 @@ export function CreateEstimatePage({
   return (
     <div className={stepped ? 'settings-wizard os' : 'os-body'}>
         <main className={stepped ? undefined : 'os-main'}>
-          {stepped && step === 2 ? (
-            <DetailsPage
-              systems={systems}
-              openings={openings}
-              includeSub={includeSub}
-              foundation={foundation}
-              setFoundation={setFoundation}
-              finishOn={finishOn}
-              finishMode={finishMode}
-              setFinishMode={setFinishMode}
-              mepOn={mepOn}
-              mepMode={mepMode}
-              setMepMode={setMepMode}
-              pickedSet={pickedSet}
-              onToggle={(id) => setPicked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))}
-            />
+          {stepped && step === 0 ? (
+            <EstimatorInputsCard variant="settings" />
           ) : page === 'details' ? (
             <DetailsPage
               systems={systems}
@@ -307,10 +333,11 @@ export function CreateEstimatePage({
               <button type="button" className="os-btn os-back" onClick={onBack}>Back to estimations</button>
             </div>
           )}
-          {(!stepped || step === 0) && (
+          {(!stepped || step === 1) && (
           <section className="os-card settings-card" id="os-1">
             <h2><Building2 size={16} /> Project information</h2>
-            <p className="settings-card__lead">These details flow into agents, BOQ, and the quotation letter.</p>
+            <p className="settings-card__lead">These details flow into agents, BOQ, and the quotation letter. Currency, units and validity stay here so the main path stays short.</p>
+            <RequestEstimateDetails />
             <div className="os-grid">
               <label className={clsx('os-span-2', mark('name'))} data-field="name">
                 Estimate name
@@ -408,10 +435,18 @@ export function CreateEstimatePage({
                   ))}
                 </select>
               </label>
-              <label className={mark('gfa')} data-field="gfa">
+              <label className={mark('gfa')} data-field="gfa" data-gfa-source={initial?.gfaSource ?? 'missing'}>
                 Gross floor area (m²)
                 <input type="number" min={0} placeholder="e.g. 2400" value={gfa} onChange={(e) => setGfa(e.target.value === '' ? '' : Number(e.target.value))} />
+                {initial?.gfaSource === 'measured' ? <small>From the measured plan outline. Not yet typed on the floors. Saving keeps this as a measured figure unless you type a different area.</small> : null}
+                {initial?.gfaSource === 'typed' ? <small>Typed on the project floors. This is the stated area, not a new measurement.</small> : null}
+                {initial?.gfaSource === 'assumed' ? <small>Some floor areas are assumed equal to a neighbour. Confirm them before an offer.</small> : null}
+                {!initial?.gfaM2 ? <small>No floor area is typed yet. Agents may still measure a footprint later.</small> : null}
               </label>
+                {initial?.elements?.length ? (
+                <p className="os-note">Estimate elements currently modelled: {initial.elements.join(', ')}. Superstructure chips are the setup selection. Modelled quantities that are out of the selected offer scope stay visible on the BOQ and are not included.</p>
+              ) : null}
+              {initial?.includeSteelAllowance ? <p className="os-note">LGS is selected because the steel allowance is currently included. That inclusion is a provisional studio default until someone reviews scope.</p> : null}
             </div>
             <h3 className="os-scope">Scope of work</h3>
             <div className="os-scope-row">
@@ -468,10 +503,29 @@ export function CreateEstimatePage({
           </section>
           )}
 
-          {stepped && step === 3 && (
+          {stepped && step === 1 && (
+            <DetailsPage
+              systems={systems}
+              openings={openings}
+              includeSub={includeSub}
+              foundation={foundation}
+              setFoundation={setFoundation}
+              finishOn={finishOn}
+              finishMode={finishMode}
+              setFinishMode={setFinishMode}
+              mepOn={mepOn}
+              mepMode={mepMode}
+              setMepMode={setMepMode}
+              pickedSet={pickedSet}
+              onToggle={(id) => setPicked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))}
+            />
+          )}
+
+          {stepped && step === 1 && (
           <section className="os-card settings-card">
             <h2><FileText size={16} /> Required inputs</h2>
-            <p className="settings-card__lead">Shared values for every agent — set once here, reused across the estimate.</p>
+            <p className="settings-card__lead">These boxes stay available here. Usual figures are not treated as verified project data. Schedule heights are used where the drawing states them.</p>
+            {initial?.assumed?.length ? <p className="os-note">Assumed until reviewed: {initial.assumed.join(', ')}.</p> : null}
             <div className="os-grid">
               <label className={mark('doorHeight')} data-field="doorHeight">
                 Door height (mm)
@@ -527,10 +581,17 @@ export function CreateEstimatePage({
           </section>
           )}
 
-          {(!stepped || step === 4) && (
+          {(!stepped || step === 1) && (
           <section className="os-card settings-card" id="os-4">
             <h2><Layers size={16} /> Pricing setup</h2>
-            <p className="settings-card__lead">Commercial defaults and which cost components sit in the quotation.</p>
+            <p className="settings-card__lead">Commercial figures below are provisional studio defaults, not approved policy. Margin is a share of the selling price, not a markup on cost. Review them for this project before an offer can look ready.</p>
+            <label className="os-seg">
+              Build-up method
+              <select value={method} onChange={(e) => { setMethod(e.target.value as Commercials['buildUpMethod']); setCommercialsReviewed(false) }}>
+                <option value="studio-v1">Studio v1: direct, contingency/design, finance, overhead, then margin gross-up</option>
+                <option value="workbook-study">Workbook study: direct, overhead, margin gross-up, then finance/contingency, then design/commission</option>
+              </select>
+            </label>
             <div className="os-scope-row os-scope-row--rates">
               <div className="os-seg os-seg--inline">
                 <span>Supply of material</span>
@@ -547,8 +608,24 @@ export function CreateEstimatePage({
             </div>
             <div className="os-grid os-grid--3">
               <label className={mark('margin')} data-field="margin">
-                Target profit margin (%)
-                <input type="number" min={0} max={40} step={0.5} value={margin} onChange={(e) => setMargin(Number(e.target.value) || 0)} />
+                Target profit margin (% of selling price)
+                <input type="number" min={0} max={40} step={0.5} value={margin} onChange={(e) => { setMargin(Number(e.target.value) || 0); setCommercialsReviewed(false) }} />
+              </label>
+              <label>
+                Overhead (%)
+                <input type="number" min={0} max={40} step={0.5} value={overhead} onChange={(e) => { setOverhead(Number(e.target.value) || 0); setCommercialsReviewed(false) }} />
+              </label>
+              <label>
+                Finance (%)
+                <input type="number" min={0} max={20} step={0.5} value={finance} onChange={(e) => { setFinance(Number(e.target.value) || 0); setCommercialsReviewed(false) }} />
+              </label>
+              <label>
+                Contingency (%)
+                <input type="number" min={0} max={20} step={0.5} value={contingency} onChange={(e) => { setContingency(Number(e.target.value) || 0); setCommercialsReviewed(false) }} />
+              </label>
+              <label>
+                Design (%)
+                <input type="number" min={0} max={20} step={0.5} value={design} onChange={(e) => { setDesign(Number(e.target.value) || 0); setCommercialsReviewed(false) }} />
               </label>
               <label className={mark('external')} data-field="external">
                 External commission (%)
@@ -556,9 +633,13 @@ export function CreateEstimatePage({
               </label>
               <label className={mark('internal')} data-field="internal">
                 Internal commission (%)
-                <input type="number" min={0} max={20} step={0.5} value={internal} onChange={(e) => setInternal(Number(e.target.value) || 0)} />
+                <input type="number" min={0} max={20} step={0.5} value={internal} onChange={(e) => { setInternal(Number(e.target.value) || 0); setCommercialsReviewed(false) }} />
               </label>
             </div>
+            <label className="pricing__toggle">
+              <input type="checkbox" checked={commercialsReviewed} onChange={(e) => setCommercialsReviewed(e.target.checked)} />
+              I have reviewed these commercial percentages and the build-up method for this project
+            </label>
           </section>
           )}
 
@@ -649,13 +730,13 @@ export function CreateEstimatePage({
               <button
                 type="button"
                 className="os-btn os-btn--primary"
-                disabled={busy || (pdfFiles.length === 0 && existingDrawings === 0)}
+                disabled={busy}
                 onClick={() => submit()}
               >
                 <Check size={14} /> {submitLabel}
               </button>
               {pdfFiles.length === 0 && existingDrawings === 0 && (
-                <p className="os-note">Upload at least one PDF in Upload drawings to enable {submitLabel}.</p>
+                <p className="os-note">A text brief can be saved without a PDF. Measurement and drawing agents still need a PDF on Documents.</p>
               )}
               {!error && notice === 'Settings saved.' && <p className="os-note">{notice}</p>}
               {!error && notice && notice !== 'Settings saved.' && <p className="os-error">{notice}</p>}
@@ -859,22 +940,39 @@ function Meter({ label, value }: { label: string; value: string }) {
 
 function applySettings(draft: CreatedEstimate) {
   const store = useAppStore.getState()
+  const currentBefore = store.projectContext
   if (draft.name) store.setSetupDetails({ projectName: draft.name, floors: Math.max(0, draft.levels) })
   if (Number.isInteger(draft.levels) && draft.levels >= 0) store.setFloorCount(draft.levels)
-  const each = draft.levels > 0 && draft.gfaM2 > 0 ? Math.round((draft.gfaM2 / draft.levels) * 100) / 100 : undefined
+  const currentFloors = useAppStore.getState().projectContext.floors
+  const currentGfa = currentFloors.reduce((sum, floor) => sum + (floor.areaM2 ?? 0), 0)
+  const measured = useAppStore.getState().projectContext.measured
+  const measuredGfa = (measured?.footprintM2 ?? 0) * Math.max(1, measured?.storeys ?? (draft.levels || 1))
+  const distinctAreas = new Set(currentFloors.filter((floor) => (floor.areaM2 ?? 0) > 0).map((floor) => floor.areaM2))
+  const gfaChanged = draft.gfaM2 > 0 && Math.abs(draft.gfaM2 - currentGfa) > 0.05
+  const keepingMeasured = currentGfa === 0 && measuredGfa > 0 && Math.abs(draft.gfaM2 - measuredGfa) < 0.05
+  const each = draft.levels > 0 && draft.gfaM2 > 0 && (currentGfa === 0 || gfaChanged) && distinctAreas.size <= 1 && !keepingMeasured
+    ? Math.round((draft.gfaM2 / draft.levels) * 100) / 100
+    : undefined
   const floors = useAppStore.getState().projectContext.floors.map((floor) => ({
     ...floor,
     ...(each ? { areaM2: each } : {}),
   }))
+  const sourceFloors = currentBefore.drawingFacts?.storeys ?? 0
+  const nextFloorScope = sourceFloors > 0
+    ? (draft.levels === sourceFloors ? 'matched' as const : currentBefore.floorScope === 'limited' && draft.levels !== sourceFloors ? 'limited' as const : currentBefore.floorScope ?? null)
+    : currentBefore.floorScope ?? null
   store.setProjectContext({
     client: draft.client,
     location: draft.location,
     buildingType: draft.buildingType,
     floors,
     jobInputs: draft.jobInputs,
+    floorScope: nextFloorScope,
     ...(draft.specSummary ? { scopeNotes: draft.specSummary } : {}),
   })
   store.setCommercials(draft.commercials)
+  const after = useAppStore.getState().projectContext
+  store.setProjectContext(markTypedInputs(currentBefore, after))
   rememberClient(draft.client)
 }
 
@@ -888,7 +986,16 @@ export function SettingsDialogHost() {
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState(0)
   const levels = ctx.floors.filter((floor) => floor.level >= 0).length
-  const gfa = ctx.floors.reduce((sum, floor) => sum + (floor.areaM2 ?? 0), 0)
+  const typedGfa = ctx.floors.reduce((sum, floor) => sum + (floor.areaM2 ?? 0), 0)
+  const measuredGfa = (ctx.measured?.footprintM2 ?? 0) * Math.max(1, ctx.measured?.storeys ?? (levels || 1))
+  const gfa = typedGfa > 0 ? typedGfa : measuredGfa
+  const gfaSource = typedGfa > 0 && !(measuredGfa > 0 && Math.abs(typedGfa - measuredGfa) < 0.05)
+    ? 'typed' as const
+    : measuredGfa > 0
+      ? 'measured' as const
+      : typedGfa > 0
+        ? 'typed' as const
+        : 'none' as const
 
   useEffect(() => {
     if (dialog.open) setStep(stepForField(dialog.field))
@@ -941,9 +1048,22 @@ export function SettingsDialogHost() {
             buildingType: ctx.buildingType,
             levels: levels > 0 ? levels : undefined,
             gfaM2: gfa,
+            gfaSource,
+            elements: ctx.elements,
+            assumed: ctx.measured?.assumed,
             currency: ctx.commercials.currency,
+            includeSteelAllowance: ctx.commercials.includeSteelAllowance,
+            includeMep: ctx.commercials.includeMep,
+            includeInstallation: ctx.commercials.includeInstallation,
+            includeLogistics: ctx.commercials.includeLogistics,
             marginPct: ctx.commercials.marginPct,
             commissionPct: ctx.commercials.commissionPct,
+            overheadPct: ctx.commercials.overheadPct,
+            financePct: ctx.commercials.financePct,
+            contingencyPct: ctx.commercials.contingencyPct,
+            designPct: ctx.commercials.designPct,
+            buildUpMethod: ctx.commercials.buildUpMethod,
+            commercialsReviewedAt: ctx.commercials.commercialsReviewedAt,
             jobInputs: ctx.jobInputs,
           }}
           existingDrawings={drawings}
@@ -953,7 +1073,7 @@ export function SettingsDialogHost() {
           focusField={dialog.field}
           onPrev={() => setStep((current) => Math.max(0, current - 1))}
           onNext={(draft) => {
-            void save(draft, false)
+            if (step !== 0) void save(draft, false)
             setStep((current) => Math.min(SETTINGS_STEPS.length - 1, current + 1))
           }}
           onCreate={(draft) => void save(draft, true)}

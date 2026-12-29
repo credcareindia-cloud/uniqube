@@ -544,6 +544,9 @@ export function dimensionLineFor(
       const len = chain.b - chain.a
       // A run no longer than the string is the text's own box, not a dimension line.
       if (len < dim.w * 1.25 || len < 4) continue
+      // A bay string can sit on the overall dimension line. The text belongs to the run it centres.
+      const mid = (chain.a + chain.b) / 2
+      if (Math.abs(mid) > Math.max(dim.w * 0.9, len * 0.08, 12)) continue
       const p1 = toPage(chain.a, offset)
       const p2 = toPage(chain.b, offset)
       const seg: GeoSegment = { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, len }
@@ -1268,6 +1271,8 @@ const KEYWORDS: Record<string, RegExp> = {
 
 const LEVEL_LABEL = /^(GROUND FLOOR|FIRST FLOOR|SECOND FLOOR|ROOF|PARAPET|FFL|NGL|SFL|TOP OF [A-Z ]+|LEVEL \d+|L\d+|GF|FF)$/i
 const DRAWING_NO = /^[A-Z]{1,2}-?\d{3}[A-Z]?$/
+const DRAWING_NO_WIDE = /^[A-Z]{1,3}(?:-[A-Z0-9]{1,4}){1,3}$/
+const TITLE_KIND = /\b(PLAN|ELEVATION|SECTION|DETAIL|SCHEDULE|COVER|LAYOUT)\b/i
 const AREA_TEXT = /(\d[\d,]*(?:\.\d+)?)\s*(m\s?²|m\s?2|sq\.?\s*m|sqm)(?![a-z])/i
 
 function nearestBelow(label: GeoText, texts: GeoText[]): GeoText | null {
@@ -1288,6 +1293,35 @@ function nearestBelow(label: GeoText, texts: GeoText[]): GeoText | null {
   return best
 }
 
+/** Title-block values often sit to the right of the label, and a little below it. */
+function titleBlockValue(label: GeoText, texts: GeoText[], prefer?: RegExp): GeoText | null {
+  const below = nearestBelow(label, texts)
+  if (below && (!prefer || prefer.test(below.text))) return below
+  let best: GeoText | null = null
+  let bestDist = Infinity
+  for (const t of texts) {
+    if (t === label) continue
+    const dy = t.y - label.y
+    const dx = t.x - label.x
+    if (dy < -10 || dy > 110 || dx < -16 || dx > 280) continue
+    const text = t.text.trim()
+    if (!text || /:$/.test(text) || /^(DATE|REV\.?|SCALE|DRAWING TITLE|DRAWING NO\.?|DRAWN|CHECKED|APPROVED|STATUS|INT\. REV\.)$/i.test(text)) continue
+    if (/^(1\s*:\s*\d{1,4}|NTS)$/i.test(text)) continue
+    if (prefer && !prefer.test(text)) continue
+    const dist = Math.hypot(Math.max(dx, 0), dy * 1.2)
+    if (dist < bestDist) {
+      bestDist = dist
+      best = t
+    }
+  }
+  return best
+}
+
+function looksLikeDrawingNo(text: string) {
+  const value = text.trim()
+  return DRAWING_NO.test(value) || DRAWING_NO_WIDE.test(value)
+}
+
 /** What the sheet is: drawing number, title, scales, levels, stated areas, grid, and keyword hits. */
 export function sheetSummary(geo: PageGeometry): SheetSummary {
   const texts = geo.texts
@@ -1297,10 +1331,11 @@ export function sheetSummary(geo: PageGeometry): SheetSummary {
   const dateLabel = find(/^DATE:$/i)
   const projectLabel = find(/^Project:$/i)
   const drawingNo =
-    (noLabel && nearestBelow(noLabel, texts)?.text) ??
-    texts.find((t) => DRAWING_NO.test(t.text.trim()) && t.x > geo.widthPt * 0.75)?.text ??
+    (noLabel && titleBlockValue(noLabel, texts, DRAWING_NO_WIDE)?.text) ??
+    (noLabel && titleBlockValue(noLabel, texts, DRAWING_NO)?.text) ??
+    texts.find((t) => looksLikeDrawingNo(t.text) && t.x > geo.widthPt * 0.75)?.text ??
     null
-  const title = titleLabel ? (nearestBelow(titleLabel, texts)?.text ?? null) : null
+  const title = titleLabel ? (titleBlockValue(titleLabel, texts, TITLE_KIND)?.text ?? titleBlockValue(titleLabel, texts)?.text ?? null) : null
   const date = dateLabel ? (nearestBelow(dateLabel, texts)?.text ?? null) : null
   const project: string[] = []
   if (projectLabel) {
@@ -1369,10 +1404,10 @@ export function sheetSummary(geo: PageGeometry): SheetSummary {
         ? 'elevation'
         : /SECTION/.test(upperTitle)
           ? 'section'
-          : /PLAN/.test(upperTitle) || (region && grid.verticalX.length >= 3)
-            ? 'plan'
-            : /DETAIL/.test(upperTitle)
-              ? 'detail'
+          : /DETAIL/.test(upperTitle)
+            ? 'detail'
+            : /PLAN/.test(upperTitle) || (region && grid.verticalX.length >= 3)
+              ? 'plan'
               : 'unknown'
 
   return {

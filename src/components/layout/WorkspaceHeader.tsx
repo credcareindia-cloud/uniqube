@@ -9,6 +9,21 @@ export function WorkspaceHeader() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { canCreateProjects } = useRBAC()
   const query = searchParams.get('q') || ''
+  const onProjectList = location.pathname === '/projects' && Boolean(searchParams.get('product'))
+  const onProjectsChooser = location.pathname === '/projects' && !searchParams.get('product')
+  const pageTitle = location.pathname.startsWith('/estimation/requests')
+    ? 'Requests'
+    : location.pathname.startsWith('/estimation/')
+      ? 'Estimation'
+      : location.pathname.startsWith('/estimation')
+        ? 'Estimation'
+        : location.pathname.startsWith('/settings')
+          ? 'Settings'
+          : location.pathname.startsWith('/notifications')
+            ? 'Notifications'
+            : location.pathname.startsWith('/projects/')
+              ? 'Project'
+              : 'Projects'
 
   const setQuery = (value: string) => {
     const next = new URLSearchParams(searchParams)
@@ -25,20 +40,24 @@ export function WorkspaceHeader() {
 
   return (
     <PageHeader
+      title={onProjectsChooser ? undefined : pageTitle}
       leading={
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Go to any project name or description"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 focus:border-black focus:ring-2 focus:ring-black/20 focus:outline-none"
-          />
-        </div>
+        onProjectList ? (
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--uq-muted)]" />
+            <input
+              type="search"
+              placeholder="Search projects"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search projects by name or description"
+              className="w-full min-h-11 pl-10 pr-4 py-2.5 bg-white border border-[var(--uq-line)] rounded text-[var(--uq-ink)] placeholder:text-[var(--uq-muted)] focus:border-[var(--uq-navy)] focus:ring-2 focus:ring-[var(--uq-navy)]/15 focus:outline-none"
+            />
+          </div>
+        ) : undefined
       }
       actions={
-        canCreateProjects() ? (
+        canCreateProjects() && location.pathname === '/projects' && searchParams.get('product') ? (
           <button
             type="button"
             onClick={() => {
@@ -51,7 +70,7 @@ export function WorkspaceHeader() {
               }
               setSearchParams(next, { replace: true })
             }}
-            className="flex items-center gap-2 px-4 py-2.5 uq-btn rounded-xl shadow-sm font-semibold"
+            className="flex w-full items-center justify-center gap-2 px-3 py-2 uq-btn font-semibold sm:w-auto"
           >
             <Plus className="h-4 w-4" />
             New project

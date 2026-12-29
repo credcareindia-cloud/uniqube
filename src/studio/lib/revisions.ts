@@ -34,7 +34,7 @@ export interface RevisionTotals {
   unpricedLines: number
   measurements: number
   documents: Array<{ id: string; name: string; category: string | null; pages: number | null }>
-  engines: Record<string, { ran: boolean; approved: boolean }>
+  engines: Record<string, { ran: boolean; approved?: boolean }>
 }
 
 export interface Revision {

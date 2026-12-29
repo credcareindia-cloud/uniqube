@@ -30,6 +30,7 @@ export const LABOUR_NORMS: LabourNorm[] = [
   { id: 'insulation', trade: 'Insulation', match: /rockwool|insulation|mineral wool/i, unit: 'm²', outputPerGangDay: 80, gang: 2, source: 'PROPOSED' },
   { id: 'membrane', trade: 'Membranes and barriers', match: /membrane|vapou?r|breather|weather barrier/i, unit: 'm²', outputPerGangDay: 150, gang: 2, source: 'PROPOSED' },
   { id: 'roof-panel', trade: 'Roof sandwich panels', match: /sandwich|roof panel/i, unit: 'm²', outputPerGangDay: 70, gang: 4, source: 'PROPOSED' },
+  { id: 'metal-deck', trade: 'Metal deck', match: /metal deck/i, unit: 'm²', outputPerGangDay: 90, gang: 4, source: 'PROPOSED' },
   { id: 'ceiling', trade: 'Ceiling', match: /ceiling/i, unit: 'm²', outputPerGangDay: 30, gang: 2, source: 'PROPOSED' },
   { id: 'mep-first-fix', trade: 'MEP first fix', match: /\b(socket|switch|point|conduit|box|outlet|fixture|first.?fix)\b/i, unit: 'nr', outputPerGangDay: 25, gang: 2, source: 'PROPOSED' },
   { id: 'excavation', trade: 'Excavation', match: /excavat/i, unit: 'm³', outputPerGangDay: 40, gang: 3, source: 'PROPOSED' },

@@ -9,6 +9,7 @@ import type {
   ProjectContext,
   TakeoffLine,
 } from '../types'
+import { commercialInputErrors } from './commercialBuildUp'
 
 export type ElementGroup =
   | 'substructure'
@@ -581,8 +582,8 @@ function rate(
     fabCost: installing ? 0 : round2(labourCost),
     installCost: installing ? round2(labourCost) : 0,
     currency: 'AED',
-    notes: 'UNIQUBE direct rate (material + labour) from the Hamriyah estimator data sheet. Markups are applied in Costing and Offer. Edit any figure to stamp a new check.',
-    status: 'verified',
+    notes: 'Available Hamriyah data-sheet figure. Not a reviewed current rate. Confirm with procurement before an offer.',
+    status: 'listed',
     rateDate: RATE_SCHEDULE_DATE,
     rateSource: RATE_SCHEDULE_SOURCE,
   }
@@ -600,7 +601,7 @@ export function withElementRates(rows: PriceSheetRow[]): PriceSheetRow[] {
   return missing.length || kept.length !== rows.length ? [...missing, ...kept] : rows
 }
 
-/** UNIQUBE commercial defaults as used on the Zuha Island estimates. */
+/** Provisional studio figures. They are not approved commercial policy until a person reviews them. */
 export function defaultCommercials(): Commercials {
   return {
     currency: 'AED',
@@ -637,15 +638,19 @@ export function defaultCommercials(): Commercials {
     includeMep: true,
     importedMaterialPct: 100,
     labourDayRate: 160,
-    ratesReviewedAt: RATE_SCHEDULE_DATE,
+    ratesReviewedAt: '',
+    buildUpMethod: 'studio-v1',
+    buildUpVersion: 'studio-v1',
+    commercialsReviewedAt: '',
+    assumptionNote: 'Provisional studio figures. Review method and percentages for this project before an offer.',
   }
 }
 
-/** Margin and commission as shares of the final selling price, kept below 95% together. */
+/** Margin and commission as shares of the final selling price. Invalid inputs are not clamped. */
 export function priceShares(c: Commercials): { marginShare: number; commissionShare: number } {
-  const marginShare = Math.min(0.9, Math.max(0, c.marginPct / 100))
-  const commissionShare = Math.min(0.95 - marginShare, Math.max(0, c.commissionPct / 100))
-  return { marginShare, commissionShare }
+  const errors = commercialInputErrors(c)
+  if (errors.length) return { marginShare: Number.NaN, commissionShare: Number.NaN }
+  return { marginShare: c.marginPct / 100, commissionShare: c.commissionPct / 100 }
 }
 
 /**
@@ -654,7 +659,15 @@ export function priceShares(c: Commercials): { marginShare: number; commissionSh
  * then margin and commission as shares of the selling price. Corporate tax is not a price item.
  */
 export function sellMultiplier(c: Commercials): number {
+  if (commercialInputErrors(c).length) return Number.NaN
   const { marginShare, commissionShare } = priceShares(c)
+  if (c.buildUpMethod === 'workbook-study') {
+    const afterOverhead = 1 + c.overheadPct / 100
+    const afterMargin = afterOverhead / (1 - marginShare)
+    const afterRisk = afterMargin * (1 + (c.financePct + c.contingencyPct) / 100)
+    const afterDesign = afterRisk * (1 + c.designPct / 100)
+    return afterDesign / (1 - commissionShare)
+  }
   const cost = (1 + (c.contingencyPct + c.designPct) / 100) * (1 + c.financePct / 100) * (1 + c.overheadPct / 100)
   return cost / (1 - marginShare - commissionShare)
 }
@@ -1066,7 +1079,7 @@ export function projectContextBlock(ctx: ProjectContext, priceSheet: PriceSheetR
   )
   const c = ctx.commercials
   lines.push(
-    `Commercials: rates on the price sheet are DIRECT cost (material + labour). Selling price = direct × ${sellMultiplier(c).toFixed(3)} (OH ${c.overheadPct}%, margin ${c.marginPct}% of price, finance ${c.financePct}%, contingency ${c.contingencyPct}%, design ${c.designPct}%, commission ${c.commissionPct}%). Allowances per m² built-up: LGS ${c.lgsKgPerM2} kg, HRS ${c.hrsKgPerM2} kg, installation ${c.installPerM2} ${c.currency}/m², one container per ${c.m2PerContainer} m².`,
+    `Commercials (${c.buildUpMethod || 'studio-v1'}${c.commercialsReviewedAt ? ', reviewed' : ', provisional'}): rates on the price sheet are DIRECT cost (material + labour). ${commercialInputErrors(c).length ? `Commercial inputs are invalid: ${commercialInputErrors(c).join(' ')}` : `Selling price = direct × ${sellMultiplier(c).toFixed(3)} (OH ${c.overheadPct}%, margin ${c.marginPct}% of price, finance ${c.financePct}%, contingency ${c.contingencyPct}%, design ${c.designPct}%, commission ${c.commissionPct}%).`} These percentages are project inputs, not default policy. Allowances per m² built-up: LGS ${c.lgsKgPerM2} kg, HRS ${c.hrsKgPerM2} kg, installation ${c.installPerM2} ${c.currency}/m², one container per ${c.m2PerContainer} m².`,
   )
   const chosen = ELEMENTS.filter((element) => ctx.elements.includes(element.id))
   lines.push('Elements in scope, with how each is measured and billed:')

@@ -21,6 +21,7 @@ import {
   type MemoryItem,
   type MemoryKind,
 } from '../lib/workspaceRecords'
+import { useAppStore } from '../store'
 
 const NOTE_KINDS: MemoryKind[] = ['decision', 'fact', 'assumption', 'risk', 'client_input', 'instruction']
 const REFRESH_MS = 20_000
@@ -115,6 +116,17 @@ export function ProjectMemoryPage({ projectId }: { projectId: string }) {
   }, [load])
 
   const questions = useMemo(() => (memory ?? []).filter((m) => m.kind === 'question' && m.status === 'open'), [memory])
+  const projectContext = useAppStore((s) => s.projectContext)
+  const documents = useAppStore((s) => s.documents)
+  const unresolved = useMemo(() => {
+    const items: string[] = []
+    if (!projectContext.client.trim()) items.push('Client is not entered. This is still open; no decision has been recorded.')
+    if (!projectContext.commercials.commercialsReviewedAt) items.push('Commercial method and percentages are still provisional. Review them in Settings; this page does not treat them as decided.')
+    if (!documents.some((doc) => doc.status === 'ready')) items.push('No drawing has been read in this estimate yet. A text brief is not a measured takeoff.')
+    const floorsGfa = projectContext.floors.reduce((sum, floor) => sum + (floor.areaM2 ?? 0), 0)
+    if (!(floorsGfa > 0) && (projectContext.measured?.footprintM2 ?? 0) > 0) items.push('Floor areas are not typed. A measured footprint exists and still needs confirmation before it is treated as stated GFA.')
+    return items
+  }, [projectContext, documents])
   const answered = useMemo(() => (memory ?? []).filter((m) => m.kind === 'question' && m.status === 'resolved'), [memory])
   const notes = useMemo(
     () => (memory ?? []).filter((m) => m.kind !== 'question' && (filter === 'all' || m.kind === filter)),
@@ -149,10 +161,20 @@ export function ProjectMemoryPage({ projectId }: { projectId: string }) {
         <div className="pm-col">
           <section className="pm-panel pm-panel--questions" aria-labelledby="pm-questions">
             <h2 id="pm-questions">Questions for the team</h2>
+            {unresolved.length ? (
+              <ul className="pm-list">
+                {unresolved.map((text) => (
+                  <li key={text} className="pm-card pm-card--question">
+                    <strong>Still unresolved on this estimate</strong>
+                    <p className="pm-card__body">{text}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {memory == null ? (
               <Skeleton rows={2} />
             ) : questions.length === 0 ? (
-              <p className="pm-empty">No open questions.</p>
+              <p className="pm-empty">No open questions recorded. Unresolved estimate items above are not decisions.</p>
             ) : (
               <ul className="pm-list">
                 {questions.map((item) => (

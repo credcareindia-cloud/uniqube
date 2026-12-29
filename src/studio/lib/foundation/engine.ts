@@ -18,8 +18,6 @@ export const EMPTY_OVERRIDES: EngineerOverrides = {
   beams: [],
   wallClasses: {},
   scaleConfirmed: false,
-  approvedBy: null,
-  approvedAt: null,
   changeLog: [],
 }
 
@@ -127,11 +125,6 @@ export function runFoundationEngine(args: EngineRunArgs): EngineResult {
   const soil = inputs.soilBearingKpa ?? param('soil_bearing', ov)
   if (type === 3 && soil == null) flags.push(makeFlag('F-INPUT', ['P.soil_bearing'], 'Soil bearing capacity (kPa) is required for Type 3.'))
 
-  // Module 6 gate
-  const approved = Boolean(overrides.approvedBy)
-  const gateOpen = approved && !stop()
-  if (!approved && !stop()) flags.push(makeFlag('F-GATE', [level.id], 'Framing and wall classes have not been approved at the review gate; quantities below are provisional.'))
-
   const blocked = stop()
   let elements: EngineResult['elements'] = []
   let nodes: EngineResult['nodes'] = []
@@ -175,8 +168,7 @@ export function runFoundationEngine(args: EngineRunArgs): EngineResult {
     checks = q.checks
     summary = q.summary
     flags.push(...q.flags)
-    const provisional = gateOpen ? [] : ['F-GATE']
-    boq = q.boq.map((r) => ({ ...r, flags: [...r.flags, ...provisional] }))
+    boq = q.boq
   }
 
   return {
@@ -196,7 +188,7 @@ export function runFoundationEngine(args: EngineRunArgs): EngineResult {
     rebar,
     boq,
     flags: dedupeFlags(flags),
-    gateOpen,
+    gateOpen: !stop(),
     blocked: flags.some((f) => f.severity === 'stop'),
     checks,
     summary: { ...summary, walls: walls.walls.length, rooms: walls.rooms.length, zones: framing.zones.length, lbLines: lines.length },

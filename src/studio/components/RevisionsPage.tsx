@@ -245,11 +245,11 @@ function DetailView({
       )}
       {fileError && <p className="projects__error">{fileError}</p>}
 
-      <h3>Engines</h3>
+      <h3>Quantities</h3>
       <p className="rv-engines">
         {Object.entries(detail.summary.engines).map(([name, state]) => (
-          <span key={name} className={clsx('rv-engine', state.approved ? 'is-approved' : state.ran ? 'is-ran' : 'is-off')}>
-            {ENGINE_LABEL[name] ?? name}: {state.approved ? 'approved' : state.ran ? 'run' : 'not run'}
+          <span key={name} className={clsx('rv-engine', state.ran ? 'is-ran' : 'is-off')}>
+            {ENGINE_LABEL[name] ?? name}: {state.ran ? 'worked out' : 'not worked out'}
           </span>
         ))}
       </p>
@@ -485,12 +485,12 @@ function CompareView({
 
           {diff.engines.length > 0 && (
             <>
-              <h3>Engines re-run or changed</h3>
+              <h3>Quantities changed</h3>
               <ul className="rv-changes">
                 {diff.engines.map((engine) => (
                   <li key={engine.engine} className="is-changed">
                     <strong>{ENGINE_LABEL[engine.engine] ?? engine.engine}</strong>
-                    {!engine.before ? ' run for the first time' : !engine.after ? ' cleared' : engine.after.approvedAt && !engine.before.approvedAt ? ' approved' : ' changed'}
+                    {!engine.before ? ' worked out for the first time' : !engine.after ? ' cleared' : ' changed'}
                   </li>
                 ))}
               </ul>

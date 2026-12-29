@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import './ViewerPage.css';
 import { FloorSelector } from './FloorSelector';
-import { QubeCharacter } from '@/components/ui/QubeCharacter';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   ProjectBrowserPanel,
   ScheduleTable,
@@ -1026,44 +1026,22 @@ export default function ViewerPage() {
 
       {/* Modern Glassmorphism Loading Overlay */}
       {isLoading && (
-        <div className={`viewer-overlay ${quietLoad ? 'transparent' : ''}`}>
-          <div className="loading-content">
-            <div className="loader-card">
-              <div className="loader-icon-container">
-                {quietLoad ? (
-                  <QubeCharacter mood="walk" size={96} />
-                ) : (
-                  <QubeCharacter moment="auto" size={156} />
-                )}
-              </div>
-
-              <h1 className="loader-title">{loadingTitle}</h1>
-              <p className="loader-subtitle">{loadingSubtitle}</p>
-
-              {!quietLoad && (
-                <>
-                  <p className="loader-status">{loadingStatus}</p>
-
-                  <div className="progress-track">
-                    <div
-                      className="progress-fill"
-                      style={{ width: `${loadingProgress}%` }}
-                    ></div>
-                  </div>
-
-                  <div className="progress-stats">
-                    <span className="progress-label">Progress</span>
-                    <span className="progress-value">{Math.round(loadingProgress)}%</span>
-                  </div>
-                </>
-              )}
-            </div>
-
+        <div className={`viewer-overlay ${quietLoad ? 'transparent' : ''}`} role="status" aria-busy="true" aria-label={loadingTitle}>
+          <div className="uq-viewer-skel">
+            <Skeleton className="uq-viewer-skel-stage" />
             {!quietLoad && (
-              <div className="loading-dots">
-                <div className="dot"></div>
-                <div className="dot"></div>
-                <div className="dot"></div>
+              <div className="uq-viewer-skel-meta">
+                <p className="loader-status">{loadingStatus}</p>
+                <div className="progress-track">
+                  <div
+                    className="progress-fill"
+                    style={{ width: `${loadingProgress}%` }}
+                  ></div>
+                </div>
+                <div className="progress-stats">
+                  <span className="progress-label">Progress</span>
+                  <span className="progress-value">{Math.round(loadingProgress)}%</span>
+                </div>
               </div>
             )}
           </div>
@@ -1074,8 +1052,6 @@ export default function ViewerPage() {
       {error && (
         <div className="viewer-overlay">
           <div className="error-card">
-            <QubeCharacter mood="sad" size={128} className="mb-2" />
-
             <h2 className="error-title">
               {errorType === 'project_not_found' ? 'Project Not Found' :
                 errorType === 'network' ? 'Connection Error' :

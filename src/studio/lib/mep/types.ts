@@ -16,6 +16,7 @@ export interface SheetMark {
   id: string
   drawingId: string
   code: string
+  room?: string
   x: number
   y: number
 }
@@ -39,6 +40,65 @@ export interface FixtureRow {
   /** Fixtures that share one back box. 1 means one box per fixture. */
   gang: number
   source: 'counted' | 'manual'
+  /** What the plan layout gave, so a typed count can scale the pipes and conduits that serve it. */
+  planCount?: number
+}
+
+export type MepRouteKind =
+  | 'lighting'
+  | 'switch'
+  | 'power'
+  | 'ac-supply'
+  | 'feeder'
+  | 'data'
+  | 'refrigerant'
+  | 'condensate'
+  | 'duct'
+  | 'flexible'
+  | 'extract'
+  | 'cold'
+  | 'hot'
+  | 'soil'
+  | 'waste'
+  | 'drain'
+  | 'fire-loop'
+
+/** One run of conduit, pipe or duct, in plan millimetres. */
+export interface MepRoute {
+  id: string
+  drawingId: string
+  kind: MepRouteKind
+  points: Array<{ x: number; y: number }>
+  lengthM: number
+  /** Vertical metres that belong to this run: down to a socket, up from a board. */
+  dropM: number
+  bends: number
+  circuit: string | null
+  size: string
+  /** Copper size in mm², for electrical runs. */
+  wire?: string
+  /** Metres of data cable back to the cabinet for the outlet at the end of this run. */
+  cableM?: number
+  flowLs?: number
+  deviceCode?: string
+}
+
+export interface MepCircuit {
+  id: string
+  drawingId: string
+  breakerA: number
+  wire: string
+  conduit: string
+  points: number
+  watts: number
+}
+
+export interface MepUnit {
+  id: string
+  room: string
+  loadKw: number
+  sizeKw: number
+  ducted: boolean
 }
 
 export interface SanitaryCounts {
@@ -72,6 +132,7 @@ export interface MepSettings {
   /** Waste run per sanitary fitting when the pipe route is not measured. */
   wasteRunM: number | null
   fireInScope: boolean
+  dataInScope: boolean
 }
 
 /** Areas taken from the approved architecture bill. Null means that measure does not exist yet. */
@@ -80,25 +141,36 @@ export interface MepBuilding {
   wetM2: number | null
   storeys: number | null
   meanWallHeightM: number | null
+  /** People the rooms are sized for, from the room types. */
+  people?: number
 }
 
-export interface MepOverrides {
-  approvedBy: string | null
-  approvedAt: string | null
-}
+export type QtyBasis = 'counted' | 'measured' | 'estimated' | 'calculated' | 'manual'
 
-export type QtyBasis = 'counted' | 'estimated' | 'calculated' | 'manual'
+export type MepSection =
+  | 'Lighting'
+  | 'Power'
+  | 'Boards and main cables'
+  | 'Data'
+  | 'Air conditioning'
+  | 'Ventilation'
+  | 'Water supply'
+  | 'Drainage'
+  | 'Fire alarm'
 
 export interface MepBoqLine {
   code: string
-  module: 'Wall' | 'Ceiling' | 'Underground' | 'Mechanical' | 'Plumbing' | 'Fire'
+  module: MepSection
   description: string
   base: number
   extra: number
   final: number
-  unit: 'nr' | 'm' | 'kW' | 'L/s' | 'm3/h'
+  unit: 'nr' | 'm' | 'm²' | 'm³'
   kind: 'fixture' | 'material'
   basis: QtyBasis
+  rateKey: string
+  /** How the quantity was reached, in one sentence. */
+  note: string
 }
 
 export interface MepFlag {
@@ -110,6 +182,8 @@ export interface MepFlag {
 export interface MepResult {
   boq: MepBoqLine[]
   flags: MepFlag[]
+  /** Headline design figures for the panel. */
+  design: { coolingKw: number; loadKw: number; mainA: number; circuits: number; freshAirLs: number; people: number }
   ranAt: string
 }
 
@@ -118,12 +192,16 @@ export interface MepInputs {
   legend: LegendEntry[]
   fixtures: FixtureRow[]
   marks: SheetMark[]
+  routes: MepRoute[]
+  circuits: MepCircuit[]
+  units: MepUnit[]
   settings: MepSettings
   building: MepBuilding | null
 }
 
 export interface MepState {
+  /** Rules version the saved figures were made with. */
+  version?: number
   inputs: MepInputs
-  overrides: MepOverrides
   result: MepResult | null
 }

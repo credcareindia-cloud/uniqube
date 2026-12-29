@@ -2,7 +2,9 @@ import { CANVAS_TAB } from '../types'
 import type { Commercials, DocumentAnalysis, EstimateRevision, Measurement, PageAnalysis, PageScale, ProjectContext } from '../types'
 import { buildSeedPriceSheet, filledPriceSheet } from './priceSheet'
 import { ELEMENTS, defaultCommercials, emptyProjectContext } from './elements'
+import { normalizeDrawingFacts, normalizeInputSources } from './estimatorPrefill'
 import { useAppStore } from '../store'
+import { shouldSkipEmptyDocumentPersist } from './persistDocumentsCore'
 import { apiFetch, apiJson } from './api'
 import {
   emptyChat,
@@ -41,8 +43,11 @@ let lastError: string | null = null
 let activeVersion: number | null = null
 const loadedVersions = new Map<string, number>()
 let saving = 0
+let openedWithDocuments = false
+/** Fingerprint of the last saved body, so a store change that alters nothing saved does not write a new version. */
+let savedPrint: string | null = null
 const savedListeners = new Set<(version: number) => void>()
-const remoteListeners = new Set<(changedBy: string | null) => void>()
+const remoteListeners = new Set<(changedBy: string | null, quiet: boolean) => void>()
 
 class ConflictError extends Error {
   constructor(readonly changedBy: string | null) {
@@ -57,7 +62,7 @@ export function onSaved(fn: (version: number) => void) {
 }
 
 /** Called when the open project was reloaded because someone else changed it. */
-export function onRemoteChange(fn: (changedBy: string | null) => void) {
+export function onRemoteChange(fn: (changedBy: string | null, quiet: boolean) => void) {
   remoteListeners.add(fn)
   return () => remoteListeners.delete(fn)
 }
@@ -245,6 +250,12 @@ function normalizeContext(value: unknown): ProjectContext {
     commercials,
     jobInputs: { ...base.jobInputs!, ...(row.jobInputs && typeof row.jobInputs === 'object' ? row.jobInputs : {}) },
     measured: row.measured && typeof row.measured === 'object' ? row.measured : null,
+    ...(row.billScope && typeof row.billScope === 'object' ? { billScope: row.billScope } : {}),
+    ...(row.rerun ? { rerun: true } : {}),
+    ...(normalizeInputSources(row.inputSources) ? { inputSources: normalizeInputSources(row.inputSources) } : {}),
+    ...(normalizeDrawingFacts(row.drawingFacts) ? { drawingFacts: normalizeDrawingFacts(row.drawingFacts) } : {}),
+    ...(row.gfaChoice === 'stated' || row.gfaChoice === 'measured' ? { gfaChoice: row.gfaChoice } : {}),
+    ...(row.floorScope === 'matched' || row.floorScope === 'limited' ? { floorScope: row.floorScope } : {}),
   }
 }
 
@@ -292,6 +303,7 @@ async function putStored(record: ProjectRecord, documents: SnapshotDocument[]) {
       updatedAt: record.updatedAt,
       body: JSON.parse(JSON.stringify(bodyOf(record, documents))),
       fileIds,
+      ...(documents.length === 0 && useAppStore.getState().userClearedDocuments ? { dropDrawings: true } : {}),
       ...(isActive && activeVersion != null ? { baseVersion: activeVersion } : {}),
     }),
   })
@@ -620,6 +632,8 @@ export async function deleteProject(id: string) {
 
 export function beginSession(record: ProjectRecord) {
   activeId = record.id
+  savedPrint = null
+  openedWithDocuments = record.documents.length > 0
   activeVersion = loadedVersions.get(record.id) ?? null
   activeCreatedAt = record.createdAt
   activeName = record.name
@@ -628,6 +642,8 @@ export function beginSession(record: ProjectRecord) {
 
 export function endSession() {
   activeId = null
+  savedPrint = null
+  openedWithDocuments = false
   activeVersion = null
   activeCreatedAt = ''
   activeName = ''
@@ -693,13 +709,36 @@ function captureRecord(): ProjectRecord | null {
   }
 }
 
+function fingerprint(record: ProjectRecord): string {
+  const text = JSON.stringify([record.name, bodyOf(record, record.documents), record.documents.map((doc) => doc.file?.size ?? 0)])
+  let a = 0xdeadbeef
+  let b = 0x41c6ce57
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    a = Math.imul(a ^ code, 2654435761)
+    b = Math.imul(b ^ code, 1597334677)
+  }
+  return `${text.length}:${a >>> 0}:${b >>> 0}`
+}
+
 async function writeActive() {
   if (writeDepth > 0 || !activeId) return
   const record = captureRecord()
   if (!record || record.id !== activeId) return
+  const state = useAppStore.getState()
+  if (shouldSkipEmptyDocumentPersist({
+    documentCount: record.documents.length,
+    drawingsRestoring: state.drawingsRestoring,
+    openedWithDocuments,
+    userClearedDocuments: state.userClearedDocuments,
+    restoreFailed: Boolean(state.drawingsRestoreError),
+  })) return
+  const print = fingerprint(record)
+  if (print === savedPrint) return
   saving += 1
   try {
     await persistRecord(record)
+    savedPrint = print
     activeName = record.name
     notify(null)
     if (activeVersion != null) savedListeners.forEach((fn) => fn(activeVersion!))
@@ -712,7 +751,7 @@ async function writeActive() {
 }
 
 /** Replace the open project with the saved one after someone else changed it. */
-async function reloadActive(changedBy: string | null) {
+async function reloadActive(changedBy: string | null, quiet = false) {
   const id = activeId
   if (!id) return
   const reuse = new Map<string, Blob>()
@@ -723,10 +762,36 @@ async function reloadActive(changedBy: string | null) {
   try {
     activeVersion = loadedVersions.get(id) ?? activeVersion
     useAppStore.getState().applyProject(record)
+    openedWithDocuments = record.documents.length > 0
+    if (!record.documents.some((doc) => (doc.file?.size ?? 0) > 0)) {
+      const { restoreMissingDrawings } = await import('./restoreDrawing')
+      await restoreMissingDrawings(id)
+    }
+    const applied = captureRecord()
+    savedPrint = applied ? fingerprint(applied) : null
   } finally {
     resumeWrites()
+    schedulePersist()
   }
-  remoteListeners.forEach((fn) => fn(changedBy))
+  remoteListeners.forEach((fn) => fn(changedBy, quiet))
+}
+
+/** Save what is waiting, then load the server's version now. The AI chat calls this after each change it makes. */
+export async function pullLatest(): Promise<void> {
+  const id = activeId
+  if (!id) return
+  await flushPersist()
+  const remote = await apiJson<{ version: number; changedBy: string | null }>(`/api/projects/${id}/version`)
+  if (activeId === id && activeVersion != null && remote.version > activeVersion) await reloadActive(remote.changedBy, true)
+  if (activeId === id && !useAppStore.getState().documents.some((doc) => (doc.file?.size ?? 0) > 0)) {
+    useAppStore.setState({ drawingsRestoring: true })
+    try {
+      const { restoreMissingDrawings } = await import('./restoreDrawing')
+      await restoreMissingDrawings(id)
+    } finally {
+      useAppStore.setState({ drawingsRestoring: false })
+    }
+  }
 }
 
 /**

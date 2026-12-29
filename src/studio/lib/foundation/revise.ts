@@ -136,7 +136,7 @@ function hasChange(patch: PlanRevision) {
 export function applyPlanRevision(state: EngineState, raw: unknown, user: string): { error: string } | { state: EngineState; summary: string } {
   const parsed = asRevision(raw)
   if ('error' in parsed) return parsed
-  if (!state.result) return { error: 'Run the engine before revising the plan.' }
+  if (!state.result) return { error: 'The floor plan has not been measured yet.' }
   if (!hasChange(parsed)) return { error: 'No drawing change was specified.' }
   const zoneIds = new Set(state.result.zones.map((zone) => zone.id))
   const wallIds = new Set(state.result.walls.map((wall) => wall.id))
@@ -194,7 +194,5 @@ export function applyPlanRevision(state: EngineState, raw: unknown, user: string
     ...overrides.changeLog,
     { at: new Date().toISOString(), user, entity: 'plan revision', from: 'chat', to: parsed.summary },
   ]
-  overrides.approvedBy = null
-  overrides.approvedAt = null
   return { state: { ...state, inputs, overrides, result: state.result }, summary: parsed.summary }
 }

@@ -17,7 +17,7 @@ import {
 import { authenticatedFetch } from '@/utils/authenticatedFetch'
 import { API_BASE_URL, getApiUrl } from '@/config/api'
 import { toast } from '@/components/ui/use-toast'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { DocumentTableSkeleton } from '@/components/ui/Skeletons'
 
 export type DocumentCategory = 'DRAWINGS' | 'LOGISTICS' | 'CNC'
 
@@ -373,16 +373,11 @@ export function ProjectDocumentsTab({
             </thead>
             <tbody className="divide-y divide-slate-200">
               {loading ? (
-                <tr>
-                  <td colSpan={6} className="py-16 text-center">
-                    <QubeCharacter moment="auto" size={96} caption />
-                  </td>
-                </tr>
+                <DocumentTableSkeleton />
               ) : docs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-16 text-center">
                     <div className="flex flex-col items-center justify-center">
-                      <QubeCharacter mood="cute" size={96} className="mb-3" />
                       <p className="text-lg font-semibold text-slate-900 mb-1">{emptyTitle}</p>
                       <p className="text-sm text-slate-500">{emptyDescription}</p>
                     </div>

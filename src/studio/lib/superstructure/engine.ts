@@ -102,9 +102,6 @@ export const EMPTY_SUPER_OVERRIDES: SuperOverrides = {
   hrsDecisions: {},
   hrsManual: [],
   allowances: defaultAllowances(),
-  acknowledged: [],
-  approvedBy: null,
-  approvedAt: null,
   changeLog: [],
 }
 
@@ -713,9 +710,6 @@ export function runSuperstructure({ foundation, inputs, overrides }: SuperRunInp
   for (const fl of flags) if (!dedupe.has(fl.key)) dedupe.set(fl.key, fl)
   const allFlags = [...dedupe.values()].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'red' ? -1 : 1))
   const blocked = allFlags.some((fl) => fl.severity === 'red') || missing.length > 0
-  const ambers = allFlags.filter((fl) => fl.severity === 'amber')
-  const acknowledgedAll = ambers.every((fl) => overrides.acknowledged.includes(fl.key))
-  const gateOpen = !blocked && acknowledgedAll && Boolean(overrides.approvedBy)
 
   const result: SuperResult = {
     version: `superstructure-engine-${SUPER_VERSION}`,
@@ -734,7 +728,7 @@ export function runSuperstructure({ foundation, inputs, overrides }: SuperRunInp
     suspendedFloor,
     boq: [],
     blocked,
-    gateOpen,
+    gateOpen: !blocked,
     notes,
   }
   result.boq = buildBoq(result)
@@ -904,7 +898,7 @@ function buildBoq(result: SuperResult): SuperBoqLine[] {
     if (lvl.anchors.rodsInternal) add('Fixings', `${lvl.name} — M16 rods, stacked internal LB walls`, lvl.levelId, null, 'nr', lvl.anchors.rodsInternal, `at ${P('rod_internal_spacing_mm')} mm, both ends · rod ${lvl.anchors.rodLengthMm ?? '—'} mm`, ['SS-A4'])
     add('kg/m²', `${lvl.name} — LGS intensity`, lvl.levelId, null, 'kg/m²', lvl.kgPerM2, `${lvl.kg.total.toFixed(0)} kg over ${lvl.areaM2.toFixed(1)} m²`, ['SS-C6'])
   }
-  for (const p of result.loadPath.studPacks) add('LGS walls', `Stud pack under ${p.markupId}`, p.levelId, null, 'kg', p.kg, `${p.studs} studs, full height`, ['SS-H3'])
+  for (const p of result.loadPath.studPacks) add('LGS walls', 'Stud pack under a steel beam', p.levelId, null, 'kg', p.kg, `${p.studs} studs, full height`, ['SS-H3'])
   for (const m of result.hrsMarkups.filter((x) => x.status === 'accepted')) add('HRS', `${m.memberType} ${m.id}`, m.levelId, m.section, 'kg', m.kg, `${m.quantity ?? '—'} × ${m.lengthMm ?? '—'} mm × ${m.kgPerM ?? '—'} kg/m × 1.05 × 1.05`, ['SS-H1', 'SS-H2'])
   for (const m of result.hrsManual) add('HRS', `${m.description || 'Manual HRS'} ${m.id}`, m.levelId, m.section, 'kg', m.kg, m.directKg != null ? `${m.directKg} kg direct × 1.05` : `${m.quantity} × ${m.lengthMm ?? '—'} mm × ${m.kgPerM ?? '—'} kg/m × 1.05 × 1.05`, ['SS-H2'])
   for (const a of result.totals.allowanceRows) add('Allowances', a.item, null, null, 'kg', a.kg, a.value == null ? 'no value entered' : a.mode === 'percent' ? `${a.value} % of calculated LGS` : a.mode === 'fixed_kg' ? 'fixed kg' : `${a.value} kg per unit`, ['SS-C1', 'SS-C2'])

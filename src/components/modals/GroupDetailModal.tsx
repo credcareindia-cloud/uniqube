@@ -8,7 +8,7 @@ import { collapseMembersToPanels } from '@/utils/panelMark'
 import { getLucideIconName } from '@/utils/iconMapping'
 import { authenticatedFetch } from '@/utils/authenticatedFetch'
 import { getApiUrl } from '@/config/api'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { TableSkeleton } from '@/components/ui/Skeletons'
 
 interface Panel {
   id: string
@@ -186,7 +186,7 @@ export function GroupDetailModal({
           <div className="flex-1 overflow-auto">
             {loading ? (
               <div className="flex items-center justify-center py-8">
-                <QubeCharacter moment="auto" size={96} caption />
+                <TableSkeleton columns={4} rows={5} label="Loading panels" />
               </div>
             ) : (
               <table className="w-full">

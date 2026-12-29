@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { getApiUrl } from '@/config/api'
 import { useNotifications } from '@/hooks/useNotifications'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { ProcessingSkeleton } from '@/components/ui/Skeletons'
 
 interface ModelCreationProps {
   onProjectCreated?: (project: any) => void
@@ -622,13 +622,13 @@ export function ModelCreation({ onProjectCreated, onClose }: ModelCreationProps)
           <div className="text-center space-y-4">
             <div className="flex items-center justify-center mb-2">
               {processingStatus.status === 'processing' && (
-                <QubeCharacter moment="auto" size={120} />
+                <ProcessingSkeleton />
               )}
               {processingStatus.status === 'completed' && (
-                <QubeCharacter mood="happy" size={120} />
+                <CheckCircle className="h-12 w-12 text-green-600" />
               )}
               {processingStatus.status === 'failed' && (
-                <QubeCharacter mood="sad" size={120} />
+                <AlertCircle className="h-12 w-12 text-red-600" />
               )}
             </div>
 

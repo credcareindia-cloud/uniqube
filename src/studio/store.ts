@@ -43,6 +43,7 @@ import {
 } from './lib/elements'
 import { buildEstimate, nextRevisionLabel, revisionFromEstimate } from './lib/estimate'
 import { markVerified } from './lib/rateStatus'
+import { bumpRateVersion, isUnpriced } from './lib/rateCard'
 
 export function pageScaleKey(fileId: string, pageNumber: number) {
   return `${fileId}:${pageNumber}`
@@ -232,7 +233,7 @@ interface Actions {
   openPreviewTab: (pageNumber: number) => void
   closeTab: (id: string) => void
   ingestFile: (file: File) => Promise<void>
-  addClientFiles: (files: File[], details?: Array<{ name?: string; category?: DocumentCategory }>) => Promise<void>
+  addClientFiles: (files: File[], details?: Array<{ name?: string; category?: DocumentCategory }>, options?: { waitForRead?: boolean }) => Promise<void>
   updateDocument: (id: string, patch: { name?: string; category?: DocumentCategory }) => void
   replaceDocumentFile: (id: string, file: File) => void
   retryDocument: (id: string) => void
@@ -240,6 +241,8 @@ interface Actions {
   removeDocument: (id: string) => void
   setChatPage: (page: { fileId: string; fileName: string; pageNumber: number }) => void
   clearChatPage: () => void
+  setChatGeometry: (selection: import('./lib/geometrySelection').GeometrySelection) => void
+  clearChatGeometry: () => void
   toggleChatLine: (id: string) => void
   clearChatLines: () => void
   setDrawingScale: (statement: string) => void
@@ -286,7 +289,7 @@ interface Actions {
   updatePriceRow: (id: string, patch: Partial<PriceSheetRow>) => void
   /** Mark rates as checked today (supplier quote, price list or invoice named in source). */
   verifyPriceRows: (ids: string[], source: string) => void
-  addPriceRow: () => void
+  addPriceRow: (category?: PriceSheetRow['costCategory']) => void
   removePriceRow: (id: string) => void
   resetPriceSheet: () => void
   // Project context
@@ -319,6 +322,9 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
   file: null,
   analysis: null,
   documents: [],
+  drawingsRestoring: false,
+  drawingsRestoreError: null,
+  userClearedDocuments: false,
   drawingScale: '',
   lines: [],
   tabs: [CANVAS_TAB],
@@ -332,6 +338,7 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
   priceSheet: loadPriceSheet(),
   openaiFileId: null as string | null,
   chatPage: null,
+  chatGeometry: null,
   chatLineIds: [] as string[],
   projectContext: emptyProjectContext(),
   measurements: [] as Measurement[],
@@ -348,6 +355,9 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
       file: null,
       analysis: null,
       documents: [],
+      drawingsRestoring: false,
+      drawingsRestoreError: null,
+      userClearedDocuments: false,
       drawingScale: '',
       lines: [],
       tabs: [CANVAS_TAB],
@@ -359,6 +369,7 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
       stageView: 'takeoff',
       openaiFileId: null,
       chatPage: null,
+      chatGeometry: null,
       chatLineIds: [],
       measurements: [],
       pageScales: {},
@@ -465,7 +476,7 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
     }
   },
 
-  addClientFiles: async (files, details) => {
+  addClientFiles: async (files, details, options) => {
     const projectId = get().projectId
     if (!projectId) {
       set({ status: 'error', statusMessage: 'Create a project before adding documents' })
@@ -496,7 +507,8 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
         statusMessage: `Reading ${name}…`,
         analyzeProgress: 0.02,
       }))
-      await startPdfRead(projectId, id, file)
+      if (options?.waitForRead === false) void startPdfRead(projectId, id, file)
+      else await startPdfRead(projectId, id, file)
     }
   },
 
@@ -561,6 +573,7 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
     const scales = Object.fromEntries(Object.entries(pageScales).filter(([key]) => !key.startsWith(`${id}:`)))
     set({
       documents: next,
+      userClearedDocuments: next.length === 0,
       file: stillShowing ? (fallback?.file ?? null) : get().file,
       analysis: stillShowing ? (fallback?.analysis ?? null) : analysis,
       chatPage: chatPage?.fileId === id ? null : chatPage,
@@ -575,6 +588,10 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
   setChatPage: (page) => set({ chatPage: page }),
 
   clearChatPage: () => set({ chatPage: null }),
+
+  setChatGeometry: (selection) => set({ chatGeometry: selection }),
+
+  clearChatGeometry: () => set({ chatGeometry: null }),
 
   toggleChatLine: (id) =>
     set((s) => ({
@@ -1251,6 +1268,8 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
       file: active?.file ?? null,
       analysis: active?.analysis ?? null,
       documents,
+      drawingsRestoreError: null,
+      userClearedDocuments: false,
       drawingScale: record.drawingScale,
       lines,
       tabs: record.tabs.length ? record.tabs : [CANVAS_TAB],
@@ -1271,6 +1290,7 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
       priceSheet,
       openaiFileId: null,
       chatPage: null,
+      chatGeometry: null,
       chatLineIds: [],
       projectContext: record.projectContext,
       measurements: record.measurements,
@@ -1352,9 +1372,12 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
     set((s) => {
       const priceSheet = s.priceSheet.map((r) => {
         if (r.id !== id) return r
-        const next = { ...r, ...patch }
-        // A person typing a new rate is a review of that rate today.
-        return patch.unitPrice != null && patch.unitPrice !== r.unitPrice && patch.status == null ? markVerified(next, patch.rateSource) : next
+        const bumped = bumpRateVersion(r, patch)
+        // Typing a figure records the edit. It does not verify the rate for an offer.
+        if (patch.unitPrice != null && patch.unitPrice !== r.unitPrice && patch.status == null) {
+          return { ...bumped, status: 'listed' as const }
+        }
+        return bumped
       })
       patchPriceSheet(priceSheet.filter((r) => r.id === id))
       return { priceSheet }
@@ -1363,12 +1386,12 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
   verifyPriceRows: (ids, source) =>
     set((s) => {
       const pick = new Set(ids)
-      const priceSheet = s.priceSheet.map((r) => (pick.has(r.id) && r.unitPrice > 0 ? markVerified(r, source) : r))
+      const priceSheet = s.priceSheet.map((r) => (pick.has(r.id) && !isUnpriced(r) ? markVerified(r, source) : r))
       patchPriceSheet(priceSheet.filter((r) => pick.has(r.id)))
       return { priceSheet }
     }),
 
-  addPriceRow: () =>
+  addPriceRow: (category) =>
     set((s) => {
       const row: PriceSheetRow = {
         id: `custom-${crypto.randomUUID()}`,
@@ -1382,7 +1405,10 @@ export const useAppStore = create<AppState & Actions>((set, get) => ({
         unit: 'm²',
         unitPrice: 0,
         currency: 'AED',
-        notes: '',
+        notes: 'Unpriced until a sourced rate is entered.',
+        status: 'listed',
+        version: 1,
+        costCategory: category ?? 'materials',
       }
       const priceSheet = [...s.priceSheet, row]
       patchPriceSheet([row])

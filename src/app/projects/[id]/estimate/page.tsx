@@ -1,22 +1,39 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { authenticatedFetch } from '@/utils/authenticatedFetch'
 import { useAuth } from '@/contexts/AuthContext'
-import { CubeLoader } from '@/components/ui/CubeLoader'
+import { EstimateStudioSkeleton } from '@/components/ui/Skeletons'
+import { estimateEntryPath } from '@/estimation/activeSystems'
+import { productAllowsEstimateSystem, readProjectProduct } from '@/products'
 import { StudioHost } from './StudioHost'
 
 export default function ProjectEstimatePage() {
   const { id } = useParams<{ id: string }>()
+  const [searchParams] = useSearchParams()
+  const requestId = searchParams.get('request')
   const { user } = useAuth()
   const [projectName, setProjectName] = useState<string | null>(null)
+  const [redirectTo, setRedirectTo] = useState<string | null>(null)
 
   useEffect(() => {
     if (!id) return
     let cancelled = false
+    setProjectName(null)
+    setRedirectTo(null)
     authenticatedFetch(`projects/${id}`)
       .then((response) => (response.ok ? response.json() : null))
       .then((project) => {
-        if (!cancelled) setProjectName(typeof project?.name === 'string' && project.name ? project.name : 'Estimate')
+        if (cancelled) return
+        const product = project ? readProjectProduct(project) : null
+        if (product && !productAllowsEstimateSystem(product, 'lgs')) {
+          setRedirectTo(estimateEntryPath({
+            projectId: id,
+            product,
+            quoteId: requestId,
+          }))
+          return
+        }
+        setProjectName(typeof project?.name === 'string' && project.name ? project.name : 'Estimate')
       })
       .catch(() => {
         if (!cancelled) setProjectName('Estimate')
@@ -24,13 +41,15 @@ export default function ProjectEstimatePage() {
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, requestId])
+
+  if (redirectTo) {
+    return <Navigate to={redirectTo} replace />
+  }
 
   if (!id || !projectName) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#0B1020]">
-        <CubeLoader text="LOADING ESTIMATE" />
-      </div>
+      <EstimateStudioSkeleton />
     )
   }
 

@@ -1,13 +1,25 @@
 ﻿import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Package, Box, Eye, Layers } from 'lucide-react'
-import { CubeLoader } from '@/components/ui/CubeLoader'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { Plus, Package, Box, Eye, Calculator, ArrowLeft } from 'lucide-react'
+import { ProductChooserSkeleton, ProjectListSkeleton } from '@/components/ui/Skeletons'
 import { ModelCreation } from '@/components/projects/ModelCreation'
 import { MultiFileModelCreation } from '@/components/projects/MultiFileModelCreation'
 import { useNotifications } from '@/hooks/useNotifications'
 import { useRBAC } from '@/contexts/RBACContext'
 import type { BuildSystem } from '@/services/api'
+import { authenticatedFetch } from '@/utils/authenticatedFetch'
+import { getApiUrl } from '@/config/api'
+import {
+  PRODUCTS,
+  estimationSystemsForProduct,
+  productById,
+  productNeedsEngineerInput,
+  readProjectProduct,
+  rememberProduct,
+  type ProductId,
+} from '@/products'
+import { ESTIMATION_SYSTEMS } from '@/estimation/systems'
+import { openEstimatePath } from '@/estimation/activeSystems'
 
 type FilterStatus = 'all' | 'active' | 'completed' | 'planning' | 'cancelled'
 
@@ -35,6 +47,10 @@ export default function ProjectsPage() {
   const { userProjects, canCreateProjects, isLoading: rbacLoading, refreshUserProjects } = useRBAC()
   const [error, setError] = useState<string | null>(null)
   const searchQuery = searchParams.get('q') || ''
+  const productParam = searchParams.get('product') || ''
+  const selectedProduct = productById(productParam)
+  const showUnclassified = productParam === 'unclassified'
+  const showChooser = !selectedProduct && !showUnclassified
   const statusParam = (searchParams.get('status') || '').toLowerCase()
   const filterStatus: FilterStatus =
     statusParam === 'active' || statusParam === 'completed' || statusParam === 'planning' || statusParam === 'cancelled'
@@ -66,6 +82,10 @@ export default function ProjectsPage() {
   useEffect(() => {
     refreshUserProjects()
   }, [refreshUserProjects])
+
+  useEffect(() => {
+    if (selectedProduct) rememberProduct(selectedProduct.id)
+  }, [selectedProduct])
 
   useEffect(() => {
     if (searchParams.get('create') !== '1') return
@@ -138,14 +158,24 @@ export default function ProjectsPage() {
     return s === filterStatus
   }
 
+  const matchesSelectedProduct = (project: (typeof userProjects)[number]) => {
+    const product = readProjectProduct(project)
+    if (showUnclassified) return product == null
+    if (selectedProduct) return product === selectedProduct.id
+    return true
+  }
+
+  const productProjects = userProjects.filter(matchesSelectedProduct)
+
   // Filter projects based on search and status
-  const filteredProjects = userProjects.filter((project) => {
+  const filteredProjects = productProjects.filter((project) => {
     const matchesSearch =
       project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (project.description?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
 
     return matchesSearch && matchesFilter(project.status)
   })
+  const unclassifiedCount = userProjects.filter((project) => readProjectProduct(project) == null).length
 
   // Paginate filtered projects
   const totalPages = Math.ceil(filteredProjects.length / ITEMS_PER_PAGE)
@@ -156,37 +186,156 @@ export default function ProjectsPage() {
   // Only show skeleton on initial load (when no projects and loading)
   // This prevents flickering during background refreshes
   if (rbacLoading && userProjects.length === 0) {
-    return <CubeLoader text="LOADING PROJECTS" />
+    return showChooser ? <ProductChooserSkeleton /> : <ProjectListSkeleton />
+  }
+
+  const statusTabs: { key: FilterStatus; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'active', label: 'Active' },
+    { key: 'planning', label: 'Planning' },
+    { key: 'completed', label: 'Completed' },
+    { key: 'cancelled', label: 'Cancelled' },
+  ]
+
+  const setStatusFilter = (status: FilterStatus) => {
+    const next = new URLSearchParams(searchParams)
+    if (status === 'all') next.delete('status')
+    else next.set('status', status)
+    setSearchParams(next, { replace: true })
+  }
+
+  const statusCount = (status: FilterStatus) =>
+    productProjects.filter((project) => {
+      if (status === 'all') return true
+      const s = normalizeStatus(project.status)
+      if (status === 'planning') return s === 'planning' || s === 'on-hold'
+      return s === status
+    }).length
+
+  const openProduct = (id: string) => {
+    const next = new URLSearchParams(searchParams)
+    next.set('product', id)
+    next.delete('create')
+    if (id !== 'unclassified') rememberProduct(id)
+    setSearchParams(next, { replace: false })
+  }
+
+  const backToProducts = () => {
+    const next = new URLSearchParams(searchParams)
+    next.delete('product')
+    next.delete('create')
+    setSearchParams(next, { replace: false })
+  }
+
+  const classifyProject = async (projectId: string, product: ProductId) => {
+    const res = await authenticatedFetch(getApiUrl(`projects/${projectId}`), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ product }),
+    })
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}))
+      setError(body.error || body.message || 'Could not classify the project')
+      return
+    }
+    await refreshUserProjects()
+  }
+
+  if (showChooser) {
+    return (
+      <div className="uq-page">
+        <div className="uq-product-grid">
+          {PRODUCTS.map((product) => (
+            <button
+              key={product.id}
+              type="button"
+              onClick={() => openProduct(product.id)}
+              className="uq-product-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--uq-focus)]"
+            >
+              <img
+                src={product.image}
+                alt={product.title}
+                loading="lazy"
+                decoding="async"
+              />
+              <h2>{product.title}</h2>
+            </button>
+          ))}
+        </div>
+        {unclassifiedCount > 0 && (
+          <button
+            type="button"
+            onClick={() => openProduct('unclassified')}
+            className="mt-6 inline-flex min-h-11 w-full items-center justify-center rounded border border-[var(--uq-line)] bg-white px-4 text-sm font-semibold text-[var(--uq-ink)] sm:w-auto"
+          >
+            Unclassified projects ({unclassifiedCount})
+          </button>
+        )}
+      </div>
+    )
   }
 
   return (
-    <div className="w-full max-w-[1400px] mx-auto space-y-6">
+    <div className="uq-page space-y-4">
       {error && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4">
-          <p className="text-red-600 text-sm">{error}</p>
+        <div className="bg-red-50 border border-red-200 rounded p-4" role="alert">
+          <p className="text-red-700 text-sm">{error}</p>
         </div>
       )}
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <button
+            type="button"
+            onClick={backToProducts}
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--uq-muted)] hover:text-[var(--uq-ink)]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Products
+          </button>
+          <h1 className="uq-page-title mt-2">
+            {showUnclassified ? 'Unclassified projects' : selectedProduct?.title}
+          </h1>
+        </div>
+      </div>
+
+      <div className="uq-tabs" role="tablist" aria-label="Project status">
+        {statusTabs.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            role="tab"
+            aria-selected={filterStatus === tab.key}
+            className="uq-tab"
+            onClick={() => setStatusFilter(tab.key)}
+          >
+            {tab.label}
+            <span className="uq-tab-count">{statusCount(tab.key)}</span>
+          </button>
+        ))}
+      </div>
+
       {filteredProjects.length === 0 ? (
-        <div className="text-center py-16 rounded-3xl bg-[var(--uq-offwhite)] border border-black/5">
-          <QubeCharacter
-            mood={searchQuery || filterStatus !== 'all' ? 'sad' : 'cute'}
-            size={120}
-            className="mb-3"
-          />
-          <h3 className="text-lg font-semibold text-slate-900 mb-2">No projects found</h3>
-          <p className="text-slate-600 mb-5 max-w-md mx-auto">
+        <div className="uq-empty">
+          <h3 className="text-lg font-semibold text-[var(--uq-ink)] mb-2">
             {searchQuery || filterStatus !== 'all'
-              ? 'Try a different search or clear the status filter.'
+              ? 'No projects found'
+              : showUnclassified
+                ? 'No unclassified projects'
+                : `No ${selectedProduct?.title ?? 'product'} projects yet`}
+          </h3>
+          <p className="text-[var(--uq-muted)] mb-5 max-w-md mx-auto">
+            {searchQuery || filterStatus !== 'all'
+              ? 'No projects match this search or status filter.'
               : canCreateProjects()
-                ? 'Create a project and publish Structure, MEP, or Architecture from Revit.'
+                ? 'Create a project and add drawings or documents. A model can also be published from Revit.'
                 : 'No projects have been assigned to you yet.'}
           </p>
           {canCreateProjects() && (
             <button
               type="button"
               onClick={() => setShowMultiFileCreation(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 uq-btn rounded-lg transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 uq-btn transition-colors"
             >
               <Plus className="h-4 w-4" />
               New project
@@ -195,102 +344,281 @@ export default function ProjectsPage() {
         </div>
       ) : (
         <>
-            <div className="rounded-3xl bg-[var(--uq-offwhite)] p-3 sm:p-4 space-y-3">
-                {paginatedProjects.map((project) => {
-                  const totalPanels = project.stats?.totalPanels || project.totalPanels || 0
-                  const completedPanels = project.completedPanels || 0
-                  const pct = totalPanels > 0 ? Math.round((completedPanels / totalPanels) * 100) : 0
-                  const s = normalizeStatus(project.status)
-                  const build = BUILD_SYSTEM_PILL[project.buildSystem ?? 'LGS']
-                  const hasModel = !!project.currentModel
-                  return (
-                    <article
-                      key={project.id}
-                      className="rounded-2xl border border-black/5 bg-[var(--uq-offwhite-card)] px-4 py-4 sm:px-5 hover:border-black/10 hover:shadow-sm transition-all"
+          <div className="uq-project-cards xl:hidden">
+            {paginatedProjects.map((project) => {
+              const totalPanels = project.stats?.totalPanels || project.totalPanels || 0
+              const completedPanels = project.completedPanels || 0
+              const pct = totalPanels > 0 ? Math.round((completedPanels / totalPanels) * 100) : 0
+              const s = normalizeStatus(project.status)
+              const build = BUILD_SYSTEM_PILL[project.buildSystem ?? 'LGS']
+              const hasModel = !!project.currentModel
+              const product = readProjectProduct(project)
+              const estimateSystems = estimationSystemsForProduct(product)
+              return (
+                <article key={project.id} className="uq-project-card">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="h-10 w-10 rounded bg-[var(--uq-navy)] text-white flex items-center justify-center text-xs font-bold shrink-0">
+                      {initials(project.name)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="uq-row-title break-words">
+                        {project.displayNumber != null && (
+                          <span className="mr-2 text-[11px] font-semibold text-[var(--uq-muted)]">
+                            #{String(project.displayNumber).padStart(2, '0')}
+                          </span>
+                        )}
+                        {project.name}
+                      </div>
+                      <div className="uq-row-sub break-words">{project.description || 'No description'}</div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <span className={`uq-pill capitalize ${
+                      s === 'active'
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : s === 'completed'
+                          ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                          : s === 'planning' || s === 'on-hold'
+                            ? 'bg-[var(--uq-yellow-soft)] text-[var(--uq-ink)] border border-[var(--uq-yellow)]/50'
+                            : 'bg-red-50 text-red-800 border border-red-200'
+                    }`}>
+                      {s === 'on-hold' ? 'On hold' : s}
+                    </span>
+                    <span className={`uq-pill ${build.className}`}>{build.label}</span>
+                    <span className="text-xs text-[var(--uq-muted)] self-center">
+                      {totalPanels.toLocaleString()} panels · {pct}%
+                    </span>
+                  </div>
+                  {showUnclassified ? (
+                    <UnclassifiedEstimateActions
+                      projectId={String(project.id)}
+                      buildSystem={project.buildSystem}
+                      onOpen={(path) => navigate(path)}
+                    />
+                  ) : productNeedsEngineerInput(product) ? (
+                    <button
+                      type="button"
+                      className="uq-btn-secondary w-full justify-center"
+                      onClick={() => navigate(`/projects/${project.id}/estimate/offering`)}
                     >
-                      <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-                        <div className="h-12 w-12 rounded-xl bg-[var(--uq-blue)] text-white flex items-center justify-center text-sm font-bold shrink-0">
-                          {initials(project.name)}
-                        </div>
+                      Estimation
+                    </button>
+                  ) : estimateSystems.length > 0 ? (
+                    <div className="uq-project-card-actions">
+                      {estimateSystems.map((systemId) => {
+                        const system = ESTIMATION_SYSTEMS.find((row) => row.id === systemId)
+                        if (!system) return null
+                        return (
+                          <button
+                            key={systemId}
+                            type="button"
+                            className="uq-btn-secondary"
+                            onClick={() => navigate(openEstimatePath(project.id, systemId))}
+                          >
+                            <Calculator className="h-4 w-4" />
+                            {estimateSystems.length === 1 ? 'Estimation' : system.title}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ) : null}
+                  {showUnclassified && canCreateProjects() && (
+                    <select
+                      className="block min-h-11 w-full rounded border border-[var(--uq-line)] bg-white px-3 py-2 text-sm"
+                      defaultValue=""
+                      onChange={(e) => {
+                        const next = e.target.value as ProductId
+                        if (next) void classifyProject(project.id, next)
+                      }}
+                    >
+                      <option value="">Assign product</option>
+                      {PRODUCTS.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <div className="uq-project-card-actions">
+                    <button
+                      type="button"
+                      className="uq-btn inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold"
+                      onClick={() => navigate(`/projects/${project.id}`)}
+                    >
+                      <Eye className="h-4 w-4" />
+                      View
+                    </button>
+                    <button
+                      type="button"
+                      className="uq-btn-secondary"
+                      disabled={!hasModel}
+                      title={hasModel ? 'Open 3D viewer' : 'No 3D model yet'}
+                      onClick={() => navigate(`/projects/${project.id}/viewer-engine`)}
+                    >
+                      <Box className="h-4 w-4" />
+                      3D
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
 
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2 mb-1">
-                            {project.displayNumber != null && (
-                              <span className="text-[11px] font-semibold text-slate-400">
-                                #{String(project.displayNumber).padStart(2, '0')}
-                              </span>
-                            )}
-                            <h3 className="text-base font-semibold text-[var(--uq-ink)] truncate">
-                              {project.name}
-                            </h3>
-                            <span
-                              className={`uq-pill capitalize ${
-                                s === 'active'
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                                  : s === 'completed'
-                                    ? 'bg-slate-100 text-slate-600'
-                                    : s === 'planning'
-                                      ? 'bg-[var(--uq-yellow-soft)] text-[var(--uq-ink)] border border-[var(--uq-yellow)]/40'
-                                      : 'bg-red-50 text-red-700'
-                              }`}
-                            >
-                              {s === 'on-hold' ? 'On hold' : s}
-                            </span>
-                            <span className={`uq-pill ${build.className}`} title={build.hint}>
-                              {build.label}
-                            </span>
-                          </div>
-                          <p className="text-sm text-[var(--uq-muted)] truncate mb-3">
-                            {project.description || 'No description'}
-                          </p>
-                          <div className="flex items-center gap-3">
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between text-xs text-slate-500 mb-1.5">
-                                <span className="inline-flex items-center gap-1.5">
-                                  <Layers className="h-3.5 w-3.5" />
-                                  {totalPanels.toLocaleString()} panels
-                                </span>
-                                <span className="font-semibold text-[var(--uq-ink)]">{pct}%</span>
+          <div className="uq-panel hidden xl:block">
+            <div className="uq-table-wrap">
+              <table className="uq-table">
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Status</th>
+                    <th>System</th>
+                    <th>Progress</th>
+                    <th>Estimations</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedProjects.map((project) => {
+                    const totalPanels = project.stats?.totalPanels || project.totalPanels || 0
+                    const completedPanels = project.completedPanels || 0
+                    const pct = totalPanels > 0 ? Math.round((completedPanels / totalPanels) * 100) : 0
+                    const s = normalizeStatus(project.status)
+                    const build = BUILD_SYSTEM_PILL[project.buildSystem ?? 'LGS']
+                    const hasModel = !!project.currentModel
+                    const product = readProjectProduct(project)
+                    const estimateSystems = estimationSystemsForProduct(product)
+                    return (
+                      <tr key={project.id}>
+                        <td>
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="h-9 w-9 rounded bg-[var(--uq-navy)] text-white flex items-center justify-center text-xs font-bold shrink-0">
+                              {initials(project.name)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="uq-row-title truncate">
+                                {project.displayNumber != null && (
+                                  <span className="mr-2 text-[11px] font-semibold text-[var(--uq-muted)]">
+                                    #{String(project.displayNumber).padStart(2, '0')}
+                                  </span>
+                                )}
+                                {project.name}
                               </div>
-                              <div className="uq-progress-track">
-                                <div
-                                  className="uq-progress-fill"
-                                  style={{ width: `${Math.min(100, pct)}%` }}
-                                />
-                              </div>
+                              <div className="uq-row-sub truncate">{project.description || 'No description'}</div>
                             </div>
                           </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            className="uq-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold"
-                            onClick={() => navigate(`/projects/${project.id}`)}
+                        </td>
+                        <td>
+                          <span
+                            className={`uq-pill capitalize ${
+                              s === 'active'
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                : s === 'completed'
+                                  ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                                  : s === 'planning' || s === 'on-hold'
+                                    ? 'bg-[var(--uq-yellow-soft)] text-[var(--uq-ink)] border border-[var(--uq-yellow)]/50'
+                                    : 'bg-red-50 text-red-800 border border-red-200'
+                            }`}
                           >
-                            <Eye className="h-4 w-4" />
-                            View
-                          </button>
-                          <button
-                            type="button"
-                            className="uq-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold disabled:opacity-40"
-                            disabled={!hasModel}
-                            title={hasModel ? 'Open 3D viewer' : 'No 3D model yet'}
-                            onClick={() => navigate(`/projects/${project.id}/viewer-engine`)}
-                          >
-                            <Box className="h-4 w-4" />
-                            3D
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  )
-                })}
+                            {s === 'on-hold' ? 'On hold' : s}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`uq-pill ${build.className}`} title={build.hint}>
+                            {build.label}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="whitespace-nowrap text-xs text-[var(--uq-muted)]">
+                            {totalPanels.toLocaleString()} panels · {pct}%
+                          </div>
+                        </td>
+                        <td>
+                          {showUnclassified ? (
+                            <UnclassifiedEstimateActions
+                              projectId={String(project.id)}
+                              buildSystem={project.buildSystem}
+                              onOpen={(path) => navigate(path)}
+                            />
+                          ) : productNeedsEngineerInput(product) ? (
+                            <button
+                              type="button"
+                              className="uq-btn-secondary"
+                              onClick={() => navigate(`/projects/${project.id}/estimate/offering`)}
+                            >
+                              Estimation
+                            </button>
+                          ) : estimateSystems.length > 0 ? (
+                            <div className="flex flex-wrap gap-2">
+                              {estimateSystems.map((systemId) => {
+                                const system = ESTIMATION_SYSTEMS.find((row) => row.id === systemId)
+                                if (!system) return null
+                                return (
+                                  <button
+                                    key={systemId}
+                                    type="button"
+                                    className="uq-btn-secondary inline-flex items-center gap-1"
+                                    onClick={() => navigate(openEstimatePath(project.id, systemId))}
+                                  >
+                                    <Calculator className="h-4 w-4" />
+                                    {estimateSystems.length === 1 ? 'Estimation' : system.title}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          ) : (
+                            <span className="text-sm text-[var(--uq-muted)]">—</span>
+                          )}
+                          {showUnclassified && canCreateProjects() && (
+                            <select
+                              className="mt-2 block w-full rounded border border-[var(--uq-line)] bg-white px-2 py-1.5 text-sm"
+                              defaultValue=""
+                              onChange={(e) => {
+                                const next = e.target.value as ProductId
+                                if (next) void classifyProject(project.id, next)
+                              }}
+                            >
+                              <option value="">Assign product</option>
+                              {PRODUCTS.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                  {item.title}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </td>
+                        <td>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              className="uq-btn inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold"
+                              onClick={() => navigate(`/projects/${project.id}`)}
+                            >
+                              <Eye className="h-4 w-4" />
+                              View
+                            </button>
+                            <button
+                              type="button"
+                              className="uq-btn-secondary"
+                              disabled={!hasModel}
+                              title={hasModel ? 'Open 3D viewer' : 'No 3D model yet'}
+                              onClick={() => navigate(`/projects/${project.id}/viewer-engine`)}
+                            >
+                              <Box className="h-4 w-4" />
+                              3D
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
+          </div>
 
           {filteredProjects.length > ITEMS_PER_PAGE && (
-            <div className="flex items-center justify-between pt-2">
-              <div className="text-sm text-slate-600">
+            <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm text-[var(--uq-muted)]">
                 Showing {startIndex + 1}–{Math.min(endIndex, filteredProjects.length)} of{' '}
                 {filteredProjects.length}
               </div>
@@ -299,18 +627,18 @@ export default function ProjectsPage() {
                   type="button"
                   onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
                   disabled={currentPage === 1}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="uq-btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Previous
                 </button>
-                <span className="text-sm text-slate-600">
+                <span className="text-sm text-[var(--uq-muted)]">
                   {currentPage} / {totalPages}
                 </span>
                 <button
                   type="button"
                   onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
                   disabled={currentPage === totalPages}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="uq-btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Next
                 </button>
@@ -321,8 +649,8 @@ export default function ProjectsPage() {
       )}
 
       {showCreationChoice && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full">
+        <div className="fixed inset-0 bg-black/50 flex items-end justify-center z-50 p-0 sm:items-center sm:p-4">
+          <div className="bg-white rounded-t sm:rounded p-4 sm:p-6 max-w-md w-full">
             <h2 className="text-xl font-bold text-slate-900 mb-4">Create new project</h2>
             <p className="text-slate-600 mb-6">Upload IFC files to create your project:</p>
             <button
@@ -331,7 +659,7 @@ export default function ProjectsPage() {
                 setShowCreationChoice(false)
                 setShowMultiFileCreation(true)
               }}
-              className="w-full flex items-center gap-3 p-4 border-2 border-orange-200 bg-[var(--uq-orange-soft)] rounded-xl hover:border-[var(--uq-orange)] transition-colors text-left"
+              className="w-full flex items-center gap-3 p-4 border border-[var(--uq-line)] bg-white rounded hover:border-[var(--uq-navy)] transition-colors text-left"
             >
               <Package className="h-5 w-5 text-[var(--uq-orange)]" />
               <div>
@@ -361,9 +689,36 @@ export default function ProjectsPage() {
 
       {showMultiFileCreation && (
         <MultiFileModelCreation
+          defaultProduct={selectedProduct?.id ?? null}
           onProjectCreated={handleProjectCreated}
           onClose={() => setShowMultiFileCreation(false)}
         />
+      )}
+    </div>
+  )
+}
+
+function UnclassifiedEstimateActions({
+  projectId,
+  buildSystem,
+  onOpen,
+}: {
+  projectId: string
+  buildSystem?: BuildSystem
+  onOpen: (path: string) => void
+}) {
+  const systemId = buildSystem === 'PRECAST' ? 'precast' : buildSystem === 'HYBRID' ? 'hybrid' : buildSystem === 'LGS' ? 'lgs' : null
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-[var(--uq-muted)]">Assign a product first.</p>
+      {systemId && (
+        <button
+          type="button"
+          className="uq-btn-secondary"
+          onClick={() => onOpen(openEstimatePath(projectId, systemId))}
+        >
+          Open estimate
+        </button>
       )}
     </div>
   )

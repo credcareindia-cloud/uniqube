@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { X, Eye, Edit, Trash2, ChevronLeft, ChevronRight } from 'lucide-react'
 import * as LucideIcons from 'lucide-react'
 import { collapseMembersToPanels } from '@/utils/panelMark'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { TableSkeleton } from '@/components/ui/Skeletons'
 
 interface Panel {
   id: string
@@ -220,7 +220,7 @@ export function StatusDetailModal({
         <div className="flex-1 overflow-y-auto">
           {loading ? (
             <div className="flex items-center justify-center py-8">
-              <QubeCharacter moment="auto" size={96} caption />
+              <TableSkeleton columns={4} rows={5} label="Loading panels" />
             </div>
           ) : currentPanels.length > 0 ? (
             <table className="w-full">

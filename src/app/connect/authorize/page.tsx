@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ShieldCheck } from 'lucide-react'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { ConnectionSkeleton } from '@/components/ui/Skeletons'
 import { useAuth } from '@/contexts/AuthContext'
 import { authenticatedFetch } from '@/utils/authenticatedFetch'
 
@@ -75,7 +75,7 @@ export default function ConnectAuthorizePage() {
           </div>
         ) : !info ? (
           <div className="flex justify-center py-6">
-            <QubeCharacter moment="auto" size={120} caption />
+            <ConnectionSkeleton />
           </div>
         ) : info.expired ? (
           <div className="space-y-3">

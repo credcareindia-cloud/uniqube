@@ -69,7 +69,7 @@ export function ProjectsTable({ onCreateProject }: ProjectsTableProps) {
                 </div>
               </div>
               <div className="col-span-3 text-sm text-[#B8BCC8]">
-                {new Date(project.lastUpdated).toLocaleString()}
+                {project.lastUpdated ? new Date(project.lastUpdated).toLocaleString() : '—'}
               </div>
               <div className="col-span-2 flex justify-end">
                 <Button 

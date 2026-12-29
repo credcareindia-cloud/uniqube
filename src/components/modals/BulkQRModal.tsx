@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Download, FileText, AlertTriangle, CheckCircle2 } from 'lucide-react'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { QrSkeleton } from '@/components/ui/Skeletons'
 import QRCode from 'qrcode'
 import JSZip from 'jszip'
 import { getApiUrl } from '@/config/api'
@@ -415,10 +415,7 @@ export function BulkQRModal({ isOpen, onClose, panels, selectedPanelIds, project
         <div className="p-6 flex flex-col">
           {isBusy && (
             <div className="flex flex-col items-center justify-center min-h-[250px] py-8">
-              <QubeCharacter moment="auto" size={120} caption />
-              <h3 className="text-lg font-semibold text-slate-900 mb-2">
-                {isGeneratingServer ? 'Generating QR Codes...' : 'Generating Layouts...'}
-              </h3>
+              <QrSkeleton />
               <div className="w-full max-w-sm bg-slate-200 rounded-full h-2.5 mb-2">
                 <div className="bg-slate-800 h-2.5 rounded-full transition-all duration-300" style={{ width: `${progress}%` }}></div>
               </div>
@@ -477,7 +474,6 @@ export function BulkQRModal({ isOpen, onClose, panels, selectedPanelIds, project
 
           {!isBusy && generatedQRs.length === 0 && error && (
             <div className="flex flex-col items-center justify-center min-h-[250px] text-red-500">
-              <QubeCharacter mood="sad" size={120} className="mb-3" />
               <p className="text-base font-semibold">
                 {selectedPanelIds.length === 0 ? 'No Elements Selected' : 'Failed to fetch QR codes'}
               </p>

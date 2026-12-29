@@ -7,8 +7,9 @@ import { Badge } from '@/components/ui/badge'
 import { getApiUrl } from '@/config/api'
 import { authenticatedFetch } from '@/utils/authenticatedFetch'
 import { useNotifications } from '@/hooks/useNotifications'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { ProcessingSkeleton } from '@/components/ui/Skeletons'
 import type { BuildSystem, ProjectStage } from '@/services/api'
+import { PRODUCTS, type ProductId } from '@/products'
 
 interface MultiFileModelCreationProps {
   onProjectCreated?: (project: any) => void
@@ -21,6 +22,7 @@ interface MultiFileModelCreationProps {
    * only the files are collected here.
    */
   existingProject?: { id: number; name: string; buildSystem?: BuildSystem }
+  defaultProduct?: ProductId | null
 }
 
 interface SelectedFile {
@@ -57,6 +59,21 @@ const BUILD_SYSTEM_OPTIONS: { value: BuildSystem; label: string }[] = [
   { value: 'HYBRID', label: 'Hybrid' },
 ]
 
+async function uploadProjectDocuments(projectId: number | string | undefined, files: File[]) {
+  if (!projectId || files.length === 0) return
+  for (const file of files) {
+    const body = new FormData()
+    body.set('name', file.name)
+    body.set('category', 'DRAWINGS')
+    body.set('file', file, file.name)
+    const res = await authenticatedFetch(getApiUrl(`documents/${projectId}`), { method: 'POST', body })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.error || data.message || `Could not upload ${file.name}`)
+    }
+  }
+}
+
 const FILE_CATEGORIES = {
   structure: { label: 'Structure', color: 'bg-blue-100 text-blue-800', icon: '🏗️' },
   mep: { label: 'MEP (Plumbing)', color: 'bg-green-100 text-green-800', icon: '🔧' },
@@ -67,7 +84,8 @@ const FILE_CATEGORIES = {
 export function MultiFileModelCreation({
   onProjectCreated,
   onClose,
-  existingProject
+  existingProject,
+  defaultProduct = null,
 }: MultiFileModelCreationProps) {
   const { refetch } = useNotifications()
   const [formData, setFormData] = useState({
@@ -75,10 +93,12 @@ export function MultiFileModelCreation({
     projectDescription: '',
     projectStatus: 'ACTIVE' as const,
     buildSystem: existingProject?.buildSystem ?? ('LGS' as BuildSystem),
+    product: (defaultProduct ?? '') as ProductId | '',
     // Attaching a model to an existing tender is always a project-stage action.
     stage: (existingProject ? 'PROJECT' : 'TENDER') as ProjectStage,
   })
   const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([])
+  const [documentFiles, setDocumentFiles] = useState<File[]>([])
   const [uploadStatus, setUploadStatus] = useState<UploadStatus>({ status: 'idle' })
   const [dragActive, setDragActive] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
@@ -151,7 +171,9 @@ export function MultiFileModelCreation({
                 // User didn't click "Continue in Background" - redirect to project
                 console.log('🔄 Redirecting to project page (user stayed on modal)...')
                 if (onProjectCreated && status.projectData) {
-                  onProjectCreated(status.projectData)
+                  void uploadProjectDocuments(status.projectData.id, documentFiles).finally(() => {
+                    onProjectCreated(status.projectData)
+                  })
                 }
               } else {
                 // User clicked "Continue in Background" - no redirect, just notification
@@ -272,6 +294,10 @@ export function MultiFileModelCreation({
       alert('Please provide a project name')
       return
     }
+    if (!existingProject && !formData.product) {
+      alert('Please select a product')
+      return
+    }
 
     // Tender: create the project record only. No model — that comes later from
     // Project Details when the job is won.
@@ -284,6 +310,7 @@ export function MultiFileModelCreation({
             name: formData.projectName.trim(),
             description: formData.projectDescription.trim() || undefined,
             buildSystem: formData.buildSystem,
+            product: formData.product,
             status: 'PLANNING',
           }),
         })
@@ -291,6 +318,7 @@ export function MultiFileModelCreation({
         if (!res.ok) {
           throw new Error(body.error || body.message || `Failed to create tender (${res.status})`)
         }
+        await uploadProjectDocuments(body.id, documentFiles)
         setUploadStatus({ status: 'success', project: body, message: 'Tender created' })
         onProjectCreated?.(body)
         onClose?.()
@@ -316,6 +344,7 @@ export function MultiFileModelCreation({
       formDataToSend.append('projectDescription', formData.projectDescription.trim())
       formDataToSend.append('projectStatus', formData.projectStatus)
       formDataToSend.append('buildSystem', formData.buildSystem)
+      if (formData.product) formDataToSend.append('product', formData.product)
       if (existingProject) {
         formDataToSend.append('projectId', String(existingProject.id))
       }
@@ -439,9 +468,12 @@ export function MultiFileModelCreation({
       projectName: '',
       projectDescription: '',
       projectStatus: 'ACTIVE',
-      buildSystem: 'LGS'
+      buildSystem: 'LGS',
+      product: (defaultProduct ?? '') as ProductId | '',
+      stage: 'TENDER'
     })
     setSelectedFiles([])
+    setDocumentFiles([])
     setUploadStatus({ status: 'idle' })
   }
 
@@ -454,13 +486,13 @@ export function MultiFileModelCreation({
   }
 
   const modalContent = (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-[9999]">
-      <Card className="max-w-2xl w-full max-h-[90vh] overflow-y-auto border-slate-200 bg-white shadow-2xl">
-        <CardContent className="p-6">
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end justify-center p-0 sm:items-center sm:p-4 z-[9999]">
+      <Card className="max-w-2xl w-full max-h-[92dvh] overflow-y-auto rounded-t border-slate-200 bg-white shadow-lg sm:rounded">
+        <CardContent className="p-4 sm:p-6">
           {/* Header */}
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">
+              <h2 className="text-lg font-semibold text-slate-900">
                 {existingProject
                   ? 'Upload model'
                   : isTenderCreate
@@ -474,7 +506,7 @@ export function MultiFileModelCreation({
                 size="sm"
                 onClick={onClose}
                 disabled={isProcessing}
-                className="flex items-center gap-2"
+                className="flex min-h-11 min-w-11 items-center justify-center gap-2"
                 title={isProcessing ? 'Cannot close during upload/processing' : 'Close'}
               >
                 <X className="h-4 w-4" />
@@ -487,7 +519,7 @@ export function MultiFileModelCreation({
               {/* Project Details */}
               <div className="space-y-4">
                 {existingProject ? (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+                  <div className="rounded border border-slate-200 bg-slate-50 px-4 py-3">
                     <div className="text-xs uppercase tracking-wide text-slate-500">
                       Attaching the model to
                     </div>
@@ -510,7 +542,7 @@ export function MultiFileModelCreation({
                         onChange={(e) =>
                           setFormData((prev) => ({ ...prev, projectName: e.target.value }))
                         }
-                        className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-transparent transition-all"
+                        className="w-full px-4 py-3 bg-white border border-slate-300 rounded text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-transparent transition-all"
                         placeholder="Enter project name"
                         required
                       />
@@ -528,7 +560,7 @@ export function MultiFileModelCreation({
                             stage: e.target.value as ProjectStage,
                           }))
                         }
-                        className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-transparent transition-all"
+                        className="w-full px-4 py-3 bg-white border border-slate-300 rounded text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-transparent transition-all"
                       >
                         {STAGE_OPTIONS.map((option) => (
                           <option key={option.value} value={option.value}>
@@ -547,10 +579,31 @@ export function MultiFileModelCreation({
                   <textarea
                     value={formData.projectDescription}
                     onChange={(e) => setFormData(prev => ({ ...prev, projectDescription: e.target.value }))}
-                    className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-transparent transition-all resize-none"
+                    className="w-full px-4 py-3 bg-white border border-slate-300 rounded text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-transparent transition-all resize-none"
                     placeholder="Enter project description (optional)"
                     rows={3}
                   />
+                </div>
+
+                <div className={existingProject ? 'hidden' : undefined}>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                    Product *
+                  </label>
+                  <select
+                    value={formData.product}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, product: e.target.value as ProductId | '' }))
+                    }
+                    className="w-full px-4 py-3 bg-white border border-slate-300 rounded text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-transparent transition-all"
+                    required
+                  >
+                    <option value="">Select a product</option>
+                    {PRODUCTS.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.title}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className={existingProject ? 'hidden' : undefined}>
@@ -566,7 +619,7 @@ export function MultiFileModelCreation({
                           type="button"
                           onClick={() => setFormData(prev => ({ ...prev, buildSystem: option.value }))}
                           aria-pressed={selected}
-                          className={`text-left p-3 rounded-lg border-2 transition-colors ${selected
+                          className={`text-left p-3 rounded border-2 transition-colors ${selected
                               ? 'border-[var(--uq-orange)] bg-[var(--uq-orange-soft)]'
                               : 'border-slate-200 bg-white hover:border-slate-300'
                             }`}
@@ -586,7 +639,7 @@ export function MultiFileModelCreation({
                   <select
                     value={formData.projectStatus}
                     onChange={(e) => setFormData(prev => ({ ...prev, projectStatus: e.target.value as any }))}
-                    className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-transparent transition-all"
+                    className="w-full px-4 py-3 bg-white border border-slate-300 rounded text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-transparent transition-all"
                   >
                     <option value="PLANNING">Planning</option>
                     <option value="ACTIVE">Active</option>
@@ -603,7 +656,7 @@ export function MultiFileModelCreation({
                       IFC Model Files *
                     </label>
                     <div
-                      className={`relative border-2 border-dashed rounded-lg p-8 transition-all ${dragActive
+                      className={`relative border-2 border-dashed rounded p-8 transition-all ${dragActive
                           ? 'border-slate-500 bg-slate-100'
                           : selectedFiles.length > 0
                             ? 'border-green-500 bg-green-50'
@@ -653,7 +706,7 @@ export function MultiFileModelCreation({
                       <h3 className="text-sm font-medium text-slate-700">Selected Files</h3>
                       <div className="space-y-2 max-h-60 overflow-y-auto">
                         {selectedFiles.map((selectedFile) => (
-                          <div key={selectedFile.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                          <div key={selectedFile.id} className="flex items-center justify-between p-3 bg-slate-50 rounded">
                             <div className="flex items-center space-x-3 flex-1">
                               <FileText className="h-5 w-5 text-slate-400" />
                               <div className="flex-1 min-w-0">
@@ -693,12 +746,37 @@ export function MultiFileModelCreation({
                 </>
               )}
 
+              {!existingProject && (
+                <div className="space-y-2">
+                  <label className="block text-sm font-medium text-slate-700">
+                    Drawings and documents
+                  </label>
+                  <label className="relative flex min-h-11 cursor-pointer flex-wrap items-center gap-3 rounded border border-dashed border-slate-300 bg-slate-50 px-4 py-3">
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,.png,.jpg,.jpeg,.webp,.dwg,.dxf,.ifc,.doc,.docx,.xls,.xlsx,.zip,.txt"
+                      onChange={(e) => setDocumentFiles(Array.from(e.target.files ?? []))}
+                      className="sr-only"
+                    />
+                    <span className="text-sm font-medium text-slate-900">Add drawings and documents</span>
+                    <span className="ml-auto rounded bg-[#010127] px-3 py-1.5 text-xs font-semibold text-white">Choose files</span>
+                  </label>
+                  {documentFiles.length > 0 && (
+                    <p className="text-xs text-slate-500">
+                      {documentFiles.length} document{documentFiles.length === 1 ? '' : 's'} selected
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Action Buttons */}
-              <div className="flex space-x-3 pt-4">
+              <div className="flex flex-col-reverse gap-3 pt-4 sm:flex-row sm:space-x-3">
                 <Button
                   type="submit"
                   disabled={
                     !formData.projectName.trim() ||
+                    (!existingProject && !formData.product) ||
                     (!isTenderCreate && selectedFiles.length === 0)
                   }
                   className="flex-1 flex items-center justify-center gap-2"
@@ -727,7 +805,7 @@ export function MultiFileModelCreation({
           {uploadStatus.status === 'uploading' && (
             <div className="space-y-4">
               {/* Clean Status Header */}
-              <div className="flex items-center justify-center space-x-3 p-4 bg-slate-50 rounded-lg">
+              <div className="flex items-center justify-center space-x-3 p-4 bg-slate-50 rounded">
                 <Loader2 className="h-6 w-6 text-slate-600 animate-spin" />
                 <span className="text-slate-900 font-medium">
                   {uploadStatus.message || 'Uploading model...'}
@@ -759,13 +837,13 @@ export function MultiFileModelCreation({
           {/* Success/Error States */}
           {uploadStatus.status === 'success' && (
             <div className="space-y-4">
-              <div className="flex items-center space-x-3 p-4 bg-slate-50 rounded-lg">
+              <div className="flex items-center space-x-3 p-4 bg-slate-50 rounded">
                 <CheckCircle className="h-6 w-6 text-slate-600" />
                 <span className="text-slate-900 font-medium">{uploadStatus.message}</span>
               </div>
 
               {uploadStatus.project && (
-                <div className="p-4 bg-slate-50 rounded-lg">
+                <div className="p-4 bg-slate-50 rounded">
                   <h3 className="text-slate-900 font-medium mb-2">Project Created</h3>
                   <div className="text-slate-600 text-sm space-y-1">
                     <p><span className="font-medium">Name:</span> {uploadStatus.project.name}</p>
@@ -794,7 +872,7 @@ export function MultiFileModelCreation({
 
           {uploadStatus.status === 'error' && (
             <div className="space-y-4">
-              <div className="flex items-center space-x-3 p-4 bg-slate-50 rounded-lg">
+              <div className="flex items-center space-x-3 p-4 bg-slate-50 rounded">
                 <AlertCircle className="h-6 w-6 text-slate-600" />
                 <span className="text-slate-900 font-medium">{uploadStatus.message}</span>
               </div>
@@ -822,13 +900,13 @@ export function MultiFileModelCreation({
             {/* Icon with File Count Badge */}
             <div className="flex items-center justify-center mb-2">
               {processingStatus.status === 'processing' && (
-                <QubeCharacter moment="auto" size={120} />
+                <ProcessingSkeleton />
               )}
               {processingStatus.status === 'completed' && (
-                <QubeCharacter mood="happy" size={120} />
+                <CheckCircle className="h-12 w-12 text-green-600" />
               )}
               {processingStatus.status === 'failed' && (
-                <QubeCharacter mood="sad" size={120} />
+                <AlertCircle className="h-12 w-12 text-red-600" />
               )}
             </div>
 

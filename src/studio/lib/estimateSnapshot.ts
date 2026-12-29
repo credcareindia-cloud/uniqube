@@ -4,9 +4,11 @@
  */
 import { useAppStore } from '../store'
 import { apiJson } from './api'
+import { needsRerun } from './autoRun'
 import { buildEstimate } from './estimate'
 import { refreshMeasured } from './measured'
-import { evaluateOfferGate, loadStageApprovals } from './offerGate'
+import { documentsReadyForOffer } from './documentReadiness'
+import { evaluateOfferGate, loadStages } from './offerGate'
 import { currentVersion } from './projectLibrary'
 
 const QUIET_MS = 4000
@@ -21,12 +23,12 @@ async function publish(projectId: string) {
   const version = currentVersion()
   if (s.projectId !== projectId || version == null) return
   const estimate = buildEstimate({ lines: s.lines, measurements: s.measurements, pageScales: s.pageScales, projectContext: s.projectContext, priceSheet: s.priceSheet })
-  const stages = await loadStageApprovals(projectId).catch(() => null)
-  const gate = stages ? evaluateOfferGate({ estimate, lines: s.lines, priceSheet: s.priceSheet, context: s.projectContext, ...stages }) : null
+  const stages = await loadStages(projectId).catch(() => null)
+  const gate = stages ? evaluateOfferGate({ estimate, lines: s.lines, priceSheet: s.priceSheet, context: s.projectContext, documentsReady: documentsReadyForOffer(s.documents), ...stages }) : null
   if (useAppStore.getState().projectId !== projectId || currentVersion() !== version) return
   await apiJson(`/api/projects/${projectId}/snapshot`, {
     method: 'PUT',
-    body: JSON.stringify({ version, data: { currency: s.projectContext.commercials.currency || 'AED', estimate, gate } }),
+    body: JSON.stringify({ version, data: { currency: s.projectContext.commercials.currency || 'AED', estimate, gate, rerunNeeded: needsRerun(s.projectContext) } }),
   }).catch(() => undefined)
 }
 

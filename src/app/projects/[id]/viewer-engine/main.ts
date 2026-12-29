@@ -3237,10 +3237,10 @@ export async function initializeViewer(containerId: string = "container") {
 
       // Extract models from project data — only ACTIVE versions for the 3D viewer.
       // modelHistory includes replaced versions (isActive=false); loading those shows the old model.
-      const modelsList = [];
-      const seen = new Set();
+      const modelsList: Array<{ id: string; name: string; status: string; category: string; version?: number; isActive: boolean }> = [];
+      const seen = new Set<string>();
 
-      const pushIfActive = (model) => {
+      const pushIfActive = (model: { id?: string; originalFilename?: string; name?: string; status?: string; category?: string; version?: number; isActive?: boolean } | null | undefined) => {
         if (!model || !model.id || seen.has(model.id)) return;
         if (model.isActive === false) return;
         // If isActive is missing, keep READY models (older API payloads)
@@ -3250,11 +3250,11 @@ export async function initializeViewer(containerId: string = "container") {
         seen.add(model.id);
         modelsList.push({
           id: model.id,
-          name: model.originalFilename || model.name,
-          status: model.status,
+          name: model.originalFilename || model.name || model.id,
+          status: model.status || 'READY',
           category: model.category || 'OTHER',
           version: model.version,
-          isActive: model.isActive !== false,
+          isActive: true,
         });
       };
 
@@ -3420,12 +3420,23 @@ export async function initializeViewer(containerId: string = "container") {
     return a.clone().expandByScalar(pad).intersectsBox(b);
   };
 
+  const coordinateElevation = async (model: FRAGS.FragmentsModel) => {
+    try {
+      const coords = await model.getCoordinates();
+      const elevation = Number(coords?.[1]);
+      return Number.isFinite(elevation) ? elevation : 0;
+    } catch {
+      return 0;
+    }
+  };
+
   /**
    * ThatOpen auto-coordinates later models from IFC survey bases. Some Revit
-   * fragment exports already sit in a shared local frame, so that survey offset
-   * pulls Architecture and Structure kilometres apart. Snap those models back
-   * when their unshifted frames still overlap. Leave models that were already
-   * brought together by auto-coordinate, such as the bathroom pod, unchanged.
+   * fragment exports already share a local plan, so that survey shift pulls
+   * Architecture and Structure kilometres apart. Snap the plan back when the
+   * unshifted frames still overlap, and keep the relative elevation from the
+   * model coordinates. Leave models that auto-coordinate already brought
+   * together, such as the bathroom pod, unchanged.
    */
   const alignFederatedModelFrames = async () => {
     const loaded = Array.from(models.values()).filter((model) => model?.object);
@@ -3448,6 +3459,7 @@ export async function initializeViewer(containerId: string = "container") {
 
     if (measured.length < 2) return;
     const base = measured[0];
+    const baseElevation = await coordinateElevation(base.model);
 
     for (const item of measured.slice(1)) {
       const span = Math.max(
@@ -3462,7 +3474,12 @@ export async function initializeViewer(containerId: string = "container") {
       if (!renderedFar) continue;
       if (!boxesNearlyOverlap(base.local, item.local)) continue;
 
-      item.model.object.position.copy(base.model.object.position);
+      const itemElevation = await coordinateElevation(item.model);
+      item.model.object.position.set(
+        base.model.object.position.x,
+        base.model.object.position.y + (baseElevation - itemElevation),
+        base.model.object.position.z,
+      );
       item.model.object.updateMatrixWorld(true);
       console.log(`Aligned ${item.model.modelId} with the base model frame`);
     }
@@ -6280,6 +6297,7 @@ export async function initializeViewer(containerId: string = "container") {
     panelCount?: number;
     createdAt: string;
     updatedAt: string;
+    panelStatuses?: Array<{ panel?: { id: string; name: string; tag?: string; status?: string; objectType?: string } }>;
   }
 
   let elementStatuses: DatabaseStatus[] = [];
@@ -6390,8 +6408,8 @@ export async function initializeViewer(containerId: string = "container") {
 
       // Add click handler to toggle expansion (only on the main header, not the highlight button)
       const headerMain = statusItem.querySelector(".status-header-main");
-      const panelsContainer = statusItem.querySelector(".status-panels-container");
-      const chevron = statusItem.querySelector(".status-chevron");
+      const panelsContainer = statusItem.querySelector(".status-panels-container") as HTMLElement | null;
+      const chevron = statusItem.querySelector(".status-chevron") as HTMLElement | null;
 
       if (headerMain && panelsContainer && chevron) {
         headerMain.addEventListener("click", (e) => {
@@ -6642,7 +6660,12 @@ export async function initializeViewer(containerId: string = "container") {
       groupItem.style.borderLeftColor = group.color || '#0047AB';
       groupItem.dataset.groupId = group.id;
 
-      const rawPanels = group.panelGroups?.map(pg => pg.panel) || group.panels || [];
+      const rawPanels = (group.panelGroups?.map(pg => pg.panel) || group.panels || []).map((panel) => ({
+        id: panel.id,
+        name: panel.name,
+        tag: panel.tag,
+        status: 'status' in panel && panel.status ? String(panel.status) : '',
+      }));
       const panels = collapseMembersToPanels(rawPanels);
       const panelCount = panels.length;
 
@@ -6677,8 +6700,8 @@ export async function initializeViewer(containerId: string = "container") {
 
       // Add click handler to toggle expansion (only on the main header, not the highlight button)
       const headerMain = groupItem.querySelector(".group-header-main");
-      const panelsContainer = groupItem.querySelector(".group-panels-container");
-      const chevron = groupItem.querySelector(".group-chevron");
+      const panelsContainer = groupItem.querySelector(".group-panels-container") as HTMLElement | null;
+      const chevron = groupItem.querySelector(".group-chevron") as HTMLElement | null;
 
       if (headerMain && panelsContainer && chevron) {
         headerMain.addEventListener("click", (e) => {
@@ -6744,9 +6767,10 @@ export async function initializeViewer(containerId: string = "container") {
         console.log(`⚙️ Building GlobalId map for model ${cacheKey}...`);
         (model as any)._globalIdMap = new Map<string, number>();
 
-        if (model.properties) {
-          for (const expressID in model.properties) {
-            const props = model.properties[expressID];
+        const properties = (model as { properties?: Record<string, { GlobalId?: { value?: string } }> }).properties;
+        if (properties) {
+          for (const expressID in properties) {
+            const props = properties[expressID];
             if (props.GlobalId && props.GlobalId.value) {
               (model as any)._globalIdMap.set(props.GlobalId.value, parseInt(expressID));
             }

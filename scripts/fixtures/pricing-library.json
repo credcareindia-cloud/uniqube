@@ -1,0 +1,94 @@
+{
+  "note": "Synthetic pricing-library fixture. Not a supplier quote or project budget.",
+  "priceSheet": [
+    {
+      "id": "syn-material",
+      "discipline": "arch",
+      "componentId": "boards",
+      "componentLabel": "Boards",
+      "materialId": "fc",
+      "materialLabel": "Fibre cement",
+      "variantId": "12",
+      "variantLabel": "12 mm board",
+      "unit": "m²",
+      "unitPrice": 21.5,
+      "currency": "AED",
+      "notes": "Synthetic listed default",
+      "status": "listed",
+      "rateDate": "2026-01-15",
+      "rateSource": "Synthetic catalog",
+      "scopeBasis": "supply only",
+      "costCategory": "materials"
+    },
+    {
+      "id": "syn-unpriced",
+      "discipline": "arch",
+      "componentId": "boards",
+      "componentLabel": "Boards",
+      "materialId": "fc",
+      "materialLabel": "Fibre cement",
+      "variantId": "18",
+      "variantLabel": "18 mm board",
+      "unit": "m²",
+      "unitPrice": 0,
+      "currency": "AED",
+      "notes": "Intentionally unpriced",
+      "status": "listed",
+      "costCategory": "materials"
+    },
+    {
+      "id": "syn-fab",
+      "discipline": "struct",
+      "componentId": "steel",
+      "componentLabel": "Steel",
+      "materialId": "lgs",
+      "materialLabel": "LGS fabrication",
+      "variantId": "shop",
+      "variantLabel": "Shop fabrication",
+      "unit": "kg",
+      "unitPrice": 4.2,
+      "fabCost": 4.2,
+      "currency": "AED",
+      "notes": "Synthetic fabrication rate",
+      "status": "listed",
+      "costCategory": "fabrication-labour"
+    }
+  ],
+  "register": {
+    "source": "Synthetic library fixture",
+    "currency": "AED",
+    "packages": [
+      { "id": "pkg-1", "code": "1", "name": "Envelope", "unit": "LS", "costAed": 1000, "offerAed": 1200, "description": "Synthetic package" }
+    ],
+    "library": [
+      { "id": "lib-1", "group": "Boards", "description": "Synthetic board", "unit": "m²", "rateAed": 18, "labourPerSqft": null, "labourPerM2": null, "notes": "" },
+      { "id": "lib-2", "group": "Boards", "description": "Unpriced board", "unit": "m²", "rateAed": null, "labourPerSqft": null, "labourPerM2": null, "notes": "" }
+    ],
+    "labour": [
+      { "id": "lab-1", "description": "LGS fabrication", "unit": "kg", "rateAed": 3.5, "perM2": null, "basis": "shop" },
+      { "id": "lab-2", "description": "Site installation of boards", "unit": "m²", "rateAed": null, "perM2": null, "basis": "install" }
+    ],
+    "subcontract": [
+      { "id": "sub-1", "trade": "Roofing", "description": "Membrane", "unit": "m²", "rateAed": 40, "qty": 10, "basis": "supply and install" },
+      { "id": "sub-2", "trade": "MEP", "description": "First fix", "unit": "nr", "rateAed": null, "qty": 2, "basis": "install only" }
+    ],
+    "assemblies": [
+      {
+        "id": "asm-1",
+        "code": "W1",
+        "description": "Synthetic window",
+        "system": "Openings",
+        "widthMm": 1200,
+        "heightMm": 1400,
+        "areaM2": 1.68,
+        "unit": "nr",
+        "qty": 1,
+        "parts": [
+          { "name": "Profiles", "amountAed": 100 },
+          { "name": "Glass", "amountAed": null }
+        ],
+        "totalAed": 100
+      }
+    ]
+  }
+}

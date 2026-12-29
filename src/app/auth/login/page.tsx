@@ -62,8 +62,7 @@ const LoginPage: React.FC = () => {
                 alt="UniQube 3D Logo"
                 width={120}
                 height={120}
-                className="object-cover drop-shadow-lg rounded-lg"
-                style={{ filter: 'drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1))' }}
+                className="object-contain"
               />
             </div>
             <h1 className="text-2xl font-bold text-slate-900 mb-2">Welcome Back</h1>

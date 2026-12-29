@@ -6,11 +6,14 @@ import { BoqPage } from './components/BoqPage'
 import { DryCostPage } from './components/DryCostPage'
 import { PackageRegisterPage } from './components/PackageRegisterPage'
 import { QuotationPage } from './components/QuotationPage'
-import { openSettings } from './lib/settingsDialog'
+import { closeSettings, openSettings } from './lib/settingsDialog'
+import { noteChange, useAiDock, type AiPage } from './lib/aiDock'
 import { DocumentsPanel } from './components/DocumentsPanel'
+import { MeasurePage } from './components/MeasurePage'
 import { RulesPage } from './components/RulesPage'
 import { ProjectMemoryPage } from './components/ProjectMemoryPage'
 import { RevisionsPage } from './components/RevisionsPage'
+import { FactoryProgrammePage } from './components/FactoryProgrammePage'
 import {
   beginSession,
   ensureProject,
@@ -22,21 +25,66 @@ import {
   suspendWrites,
   watchRemoteChanges,
 } from './lib/projectLibrary'
+import { RunBar } from './components/RunBar'
+import { useAutoRun, useAutoRunOnOpen } from './lib/autoRun'
 import { cancelEstimatePublish, publishEstimateSoon } from './lib/estimateSnapshot'
 import { estimateLocation, parseEstimateLocation } from './lib/routes'
 import { useAppStore } from './store'
-import { CubeLoader } from '@/components/ui/CubeLoader'
+import { EstimateStudioSkeleton } from '@/components/ui/Skeletons'
 import { restoreMissingDrawings } from './lib/restoreDrawing'
+import { authenticatedFetch } from '@/utils/authenticatedFetch'
+import { useEstimatorPrefill } from './lib/runEstimatorPrefill'
+
+async function carryRequestClient(studioId: string) {
+  const projectNumber = Number(/^p(\d+)$/.exec(studioId)?.[1])
+  if (!projectNumber) return
+  const store = useAppStore.getState()
+  try {
+    const response = await authenticatedFetch(`projects/${projectNumber}`)
+    if (!response.ok) return
+    const project = (await response.json()) as { metadata?: { client?: unknown; location?: unknown } }
+    const client = typeof project.metadata?.client === 'string' ? project.metadata.client.trim() : ''
+    const location = typeof project.metadata?.location === 'string' ? project.metadata.location.trim() : ''
+    const patch: { client?: string; location?: string; inputSources?: typeof store.projectContext.inputSources } = {}
+    const sources = { ...(store.projectContext.inputSources ?? {}) }
+    if (client && !store.projectContext.client.trim()) {
+      patch.client = client
+      sources.client = { kind: 'request', label: 'Quote request client name' }
+    }
+    if (location && !store.projectContext.location.trim()) {
+      patch.location = location
+      sources.location = { kind: 'project', label: 'Project record' }
+    }
+    if (patch.client || patch.location) useAppStore.getState().setProjectContext({ ...patch, inputSources: sources })
+  } catch {
+    /* The request client is optional; Settings stays editable. */
+  }
+}
+
+/** Pages that show the worked-out figures. */
+const RUN_SCREENS = new Set<OsScreen>(['agents', 'boq', 'dry-cost', 'share'])
+
+const AI_SCREEN: Partial<Record<AiPage, OsScreen>> = {
+  documents: 'documents',
+  boq: 'boq',
+  dry_cost: 'dry-cost',
+  offer: 'share',
+  packages: 'packages',
+  rules: 'rules',
+  memory: 'memory',
+  revisions: 'revisions',
+}
+const AI_AGENT: Partial<Record<AiPage, AgentFocus>> = { sub_structure: 'foundation', super_structure: 'structure', architecture: 'architecture', mep: 'mep' }
 
 /** The estimation studio, mounted inside a UniQube project at /projects/:id/estimate. */
 export default function App({ embed }: { embed: { projectId: string; projectName: string; user: OsUser } }) {
   const projectId = useAppStore((s) => s.projectId)
   const projectName = useAppStore((s) => s.projectSetup.projectName)
   const stageView = useAppStore((s) => s.stageView)
+  const measureTarget = useAppStore((s) => s.measureTarget)
   const start = parseEstimateLocation(window.location.pathname)
   const [screen, setScreen] = useState<OsScreen>(() => start?.screen ?? 'documents')
   const [agentFocus, setAgentFocus] = useState<AgentFocus>(() => start?.agent ?? 'foundation')
-  const [documentsOpen, setDocumentsOpen] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
   const [remoteNotice, setRemoteNotice] = useState<string | null>(null)
   const navigate = useNavigate()
@@ -49,31 +97,54 @@ export default function App({ embed }: { embed: { projectId: string; projectName
   }, [])
 
   useEffect(() => {
-    if (projectId === embedId) return
     let cancelled = false
+    let released = false
+    const releaseWrites = () => {
+      if (released) return
+      released = true
+      resumeWrites()
+      schedulePersist()
+    }
+    setListError(null)
     suspendWrites()
+    useAppStore.setState({ drawingsRestoring: true, drawingsRestoreError: null })
     ensureProject(embedId, embedName)
       .then(async (record) => {
-        if (cancelled) return
+        if (cancelled || record.id !== embedId) return
         beginSession(record)
         useAppStore.getState().applyProject(record)
-        resumeWrites()
+        useAppStore.setState({ drawingsRestoring: true })
+        await carryRequestClient(embedId)
         await restoreMissingDrawings(embedId)
+        if (!cancelled) useAppStore.setState({ drawingsRestoring: false })
+        releaseWrites()
       })
       .catch((error) => {
         if (!cancelled) setListError(error instanceof Error ? error.message : 'Could not open the estimate')
       })
-      .finally(() => resumeWrites())
+      .finally(() => {
+        if (!cancelled) useAppStore.setState({ drawingsRestoring: false })
+        releaseWrites()
+      })
     return () => {
       cancelled = true
     }
-  }, [embedId, embedName, projectId])
+  }, [embedId, embedName])
 
   useEffect(() => {
+    const here = parseEstimateLocation(window.location.pathname)
+    if (!here) return
+    setAgentFocus(here.agent)
+    setScreen(here.screen)
+  }, [embedId])
+
+  useEffect(() => {
+    if (projectId !== embedId) return
     const path = estimateLocation(embedId.replace(/^p/, ''), screen, agentFocus)
-    if (window.location.pathname === path) return
-    navigate(path, { replace: true })
-  }, [embedId, screen, agentFocus, navigate])
+    const next = `${path}${window.location.search}`
+    if (`${window.location.pathname}${window.location.search}` === next) return
+    navigate(next, { replace: true })
+  }, [embedId, projectId, screen, agentFocus, navigate])
 
   useEffect(() => {
     const onPop = () => {
@@ -82,12 +153,10 @@ export default function App({ embed }: { embed: { projectId: string; projectName
       const reading = useAppStore.getState().documents.some((doc) => doc.status === 'reading')
       if (reading && here.screen !== 'documents') {
         setScreen('documents')
-        setDocumentsOpen(false)
         return
       }
       setAgentFocus(here.agent)
       setScreen(here.screen)
-      if (here.screen === 'documents') setDocumentsOpen(false)
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -102,8 +171,10 @@ export default function App({ embed }: { embed: { projectId: string; projectName
     window.addEventListener('pagehide', flush)
     const offSaved = onSaved(() => publishEstimateSoon(projectId))
     const stopWatch = watchRemoteChanges(() => publishEstimateSoon(projectId))
-    const offRemote = onRemoteChange((by) => {
-      setRemoteNotice(by ? `${by} changed this estimate. You are seeing the latest version.` : 'This estimate was changed elsewhere. You are seeing the latest version.')
+    const offRemote = onRemoteChange((by, quiet) => {
+      noteChange()
+      // The chat already shows its own changes.
+      if (!quiet && !useAiDock.getState().working) setRemoteNotice(by ? `${by} changed this estimate. You are seeing the latest version.` : 'This estimate was changed elsewhere. You are seeing the latest version.')
       publishEstimateSoon(projectId)
     })
     return () => {
@@ -131,16 +202,19 @@ export default function App({ embed }: { embed: { projectId: string; projectName
   }, [screen])
 
   useEffect(() => {
+    if (projectId !== embedId) return
+    if (measureTarget) setScreen('measure')
+  }, [measureTarget, projectId, embedId])
+
+  useEffect(() => {
     if (!projectId) return
     let wasReading = useAppStore.getState().documents.some((doc) => doc.status === 'reading')
     if (wasReading) {
-      setDocumentsOpen(false)
       setScreen('documents')
     }
     return useAppStore.subscribe((state) => {
       const reading = state.documents.some((doc) => doc.status === 'reading')
       if (reading && !wasReading) {
-        setDocumentsOpen(false)
         setScreen('documents')
       }
       wasReading = reading
@@ -151,25 +225,49 @@ export default function App({ embed }: { embed: { projectId: string; projectName
     const reading = useAppStore.getState().documents.some((doc) => doc.status === 'reading')
     if (reading && next !== 'documents') return
     if (agent) setAgentFocus(agent)
-    if (next === 'documents') setDocumentsOpen(false)
     if (view && view !== 'settings') useAppStore.getState().setStageView(view)
     setScreen(next)
   }, [])
 
-  if (!projectId && !listError) {
+  useAutoRunOnOpen(projectId)
+  useEstimatorPrefill(projectId)
+  const running = useAutoRun((s) => s.status === 'running')
+
+  const aiTarget = useAiDock((s) => s.target)
+  useEffect(() => {
+    if (!aiTarget) return
+    if (aiTarget.page === 'settings') {
+      openSettings(aiTarget.field)
+      return
+    }
+    closeSettings()
+    const agent = AI_AGENT[aiTarget.page]
+    if (agent) go('agents', undefined, agent)
+    else go(AI_SCREEN[aiTarget.page] ?? 'documents')
+  }, [aiTarget, go])
+  // The store outlives this page: do not replay the last change when the estimate is opened again.
+  useEffect(() => () => useAiDock.setState({ target: null }), [])
+
+  const switching = projectId !== embedId
+  if ((switching || !projectId) && !listError) {
+    return (
+      <EstimateStudioSkeleton />
+    )
+  }
+  if (switching && listError) {
     return (
       <div className="studio-boot">
-        <CubeLoader text="OPENING ESTIMATE" />
+        <p className="projects__error uq-banner">{listError}</p>
       </div>
     )
   }
 
-  const active = projectId ?? embedId
+  const active = embedId
   const page =
     screen === 'agents' ? (
       <AgentsPage projectId={active} focus={agentFocus} />
     ) : screen === 'boq' ? (
-      <BoqPage projectId={active} />
+      <BoqPage />
     ) : screen === 'dry-cost' ? (
       <DryCostPage projectId={active} />
     ) : screen === 'packages' || screen === 'costing' ? (
@@ -182,6 +280,10 @@ export default function App({ embed }: { embed: { projectId: string; projectName
       <ProjectMemoryPage projectId={active} />
     ) : screen === 'revisions' ? (
       <RevisionsPage projectId={active} />
+    ) : screen === 'factory' ? (
+      <FactoryProgrammePage projectId={active} />
+    ) : screen === 'measure' || stageView === 'measure' ? (
+      <MeasurePage onBack={() => { useAppStore.getState().setMeasureTarget(null); setScreen('documents') }} />
     ) : (
       <DocumentsPanel variant="page" />
     )
@@ -193,11 +295,13 @@ export default function App({ embed }: { embed: { projectId: string; projectName
       activeView={stageView}
       agentFocus={agentFocus}
       projectId={active}
-      projectName={projectName || embedName}
+      projectName={switching ? embedName : projectName || embedName}
       onOpenProject={() => undefined}
-      onNavigate={go}
-      documentsOpen={documentsOpen}
-      onToggleDocuments={() => setDocumentsOpen((open) => !open)}
+      onNavigate={(next, view, agent) => {
+        // Moving to another page by hand during a run means: stop taking me along.
+        if (useAiDock.getState().working) useAiDock.setState({ followed: false })
+        go(next, view, agent)
+      }}
       onSignOut={() => window.location.assign('/projects')}
     >
       {listError && <p className="projects__error uq-banner">{listError}</p>}
@@ -209,7 +313,12 @@ export default function App({ embed }: { embed: { projectId: string; projectName
           </button>
         </p>
       )}
-      {projectId ? page : null}
+      {projectId && (RUN_SCREENS.has(screen) || screen === 'documents') ? <RunBar projectId={projectId} /> : null}
+      {projectId ? (
+        <div className="uq-run-page" inert={running && RUN_SCREENS.has(screen)}>
+          {page}
+        </div>
+      ) : null}
     </OsShell>
   )
 }

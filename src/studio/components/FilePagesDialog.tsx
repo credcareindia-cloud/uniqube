@@ -3,19 +3,22 @@ import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { loadPdf, renderPdfPage } from '../lib/pdfAnalyze'
+import { setAiOpen } from '../lib/aiDock'
 import { useAppStore } from '../store'
 import type { ClientDocument } from '../types'
 
 export function FilePagesDialog({
   doc,
+  startPage = 1,
   onClose,
 }: {
   doc: ClientDocument
+  startPage?: number
   onClose: () => void
 }) {
   const setChatPage = useAppStore((s) => s.setChatPage)
   const setMeasureTarget = useAppStore((s) => s.setMeasureTarget)
-  const [pageNumber, setPageNumber] = useState(1)
+  const [pageNumber, setPageNumber] = useState(startPage)
   const [pageCount, setPageCount] = useState(doc.analysis?.pageCount ?? doc.analysis?.pages.length ?? 0)
   const [full, setFull] = useState<string | null>(null)
   const [thumbs, setThumbs] = useState<Record<number, string>>({})
@@ -40,7 +43,6 @@ export function FilePagesDialog({
       if (page.thumbnail) seeded[page.pageNumber] = page.thumbnail
     }
     setThumbs(seeded)
-    setPageNumber(1)
     setError(null)
 
     async function open() {
@@ -56,8 +58,10 @@ export function FilePagesDialog({
       pdfRef.current = pdf
       setPageCount(pdf.numPages)
       const token = ++tokenRef.current
-      const stored = doc.analysis?.pages.find((page) => page.pageNumber === 1)?.imageDataUrl
-      const first = stored ?? (await renderPdfPage(pdf, 1, 1400))
+      const at = Math.min(Math.max(1, startPage), pdf.numPages)
+      setPageNumber(at)
+      const stored = doc.analysis?.pages.find((page) => page.pageNumber === at)?.imageDataUrl
+      const first = stored ?? (await renderPdfPage(pdf, at, 1400))
       if (!cancelled && token === tokenRef.current) setFull(first)
       for (let n = 1; n <= pdf.numPages; n++) {
         if (cancelled) return
@@ -79,7 +83,7 @@ export function FilePagesDialog({
       pdfRef.current = null
       void pdf?.cleanup()
     }
-  }, [doc])
+  }, [doc, startPage])
 
   useEffect(() => {
     activeThumb.current?.scrollIntoView({ block: 'nearest' })
@@ -116,6 +120,7 @@ export function FilePagesDialog({
       fileName: doc.name,
       pageNumber,
     })
+    setAiOpen(true)
     onClose()
   }
 
@@ -143,6 +148,10 @@ export function FilePagesDialog({
               className="btn btn--ghost"
               disabled={pageCount < 1}
               onClick={() => {
+                if (!doc.file || doc.file.size === 0) {
+                  setError('This drawing file is not stored. Add the PDF again before measuring.')
+                  return
+                }
                 setMeasureTarget({ fileId: doc.id, pageNumber })
                 onClose()
               }}

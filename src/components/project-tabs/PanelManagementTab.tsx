@@ -14,7 +14,7 @@ import { QRModal } from '@/components/modals/QRModal'
 import { resolveQrPanelLabel } from '@/utils/qrPanelLabel'
 import { BulkQRModal } from '@/components/modals/BulkQRModal'
 import { toast } from '@/components/ui/use-toast'
-import { QubeCharacter } from '@/components/ui/QubeCharacter'
+import { PanelTableSkeleton } from '@/components/ui/Skeletons'
 import { getApiUrl } from '@/config/api'
 
 // Icon name mapping from database names to Lucide React names
@@ -1196,11 +1196,7 @@ export function PanelManagementTab({ projectId, onPanelClick }: PanelManagementT
             </thead>
             <tbody className="divide-y divide-slate-200">
               {loading ? (
-                <tr>
-                  <td colSpan={8} className="py-16 text-center">
-                    <QubeCharacter moment="auto" size={96} caption />
-                  </td>
-                </tr>
+                <PanelTableSkeleton />
               ) : filteredPanels.length > 0 ? (
                 filteredPanels.map((panel) => (
                   <tr

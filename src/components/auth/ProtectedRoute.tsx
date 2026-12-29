@@ -1,7 +1,7 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { QubeCharacter } from '@/components/ui/QubeCharacter';
+import { WorkspaceSkeleton } from '@/components/ui/Skeletons';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -13,9 +13,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--uq-content,#f4f1ea)]">
-        <QubeCharacter moment="auto" size={150} caption />
-      </div>
+      <WorkspaceSkeleton />
     );
   }
 

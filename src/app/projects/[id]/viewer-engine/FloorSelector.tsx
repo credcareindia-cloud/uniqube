@@ -12,7 +12,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Views2DManager, StoreyInfo } from './views2d';
-import { QubeCharacter } from '@/components/ui/QubeCharacter';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface FloorSelectorProps {
   views2d: Views2DManager | null;
@@ -336,15 +336,15 @@ export const FloorSelector: React.FC<FloorSelectorProps> = ({
       )}
 
       {isLoading && !isInitialized && (
-        <div className="floor-selector-loading">
-          <QubeCharacter mood="walk" size={88} />
-          Loading floor plans...
+        <div className="floor-selector-loading" role="status" aria-busy="true" aria-label="Loading floor plans">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-5/6" />
         </div>
       )}
 
       {isInitialized && storeys.length === 0 && (
         <div className="floor-selector-empty">
-          <QubeCharacter mood="sad" size={80} />
           No floors detected in this model
         </div>
       )}
@@ -390,8 +390,8 @@ export const FloorSelector: React.FC<FloorSelectorProps> = ({
       )}
 
       {isLoading && isInitialized && (
-        <div className="floor-selector-loading-overlay">
-          <QubeCharacter mood="walk" size={72} />
+        <div className="floor-selector-loading-overlay" role="status" aria-busy="true" aria-label="Loading floor">
+          <Skeleton className="h-8 w-24" />
         </div>
       )}
 

@@ -44,6 +44,7 @@ export interface Project {
   status: 'active' | 'completed' | 'on-hold' | 'planning';
   stage?: ProjectStage;
   buildSystem?: BuildSystem;
+  product?: string | null;
   createdAt: string;
   updatedAt: string;
   lastUpdated?: string;

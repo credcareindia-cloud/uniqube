@@ -68,23 +68,22 @@ export function PageHeader({
 
   return (
     <div className={cn('shrink-0 bg-white', className)}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
+      <div className="flex items-center justify-between gap-3 lg:contents">
       {(title || subtitle) && (
-      <div className="shrink-0">
+      <div className="min-w-0 lg:order-1 lg:shrink-0">
         {title && (
-          <h1 className="text-[26px] sm:text-[30px] font-bold tracking-tight text-[var(--uq-ink)]">
+          <h1 className="text-[20px] font-semibold tracking-tight text-[var(--uq-ink)]">
             {title}
           </h1>
         )}
         {subtitle && (
-          <p className="text-sm text-[var(--uq-muted)] mt-1 font-medium">{subtitle}</p>
+          <p className="text-sm text-[var(--uq-muted)] mt-1">{subtitle}</p>
         )}
       </div>
       )}
 
-      {leading && <div className="flex-1 min-w-0 w-full">{leading}</div>}
-
-      <div className="flex items-center gap-2 sm:gap-3 flex-wrap shrink-0 sm:ml-auto">
+      <div className="flex items-center gap-2 sm:gap-3 flex-wrap shrink-0 ml-auto lg:order-3 lg:ml-0">
         {actions}
         {viewerProjectId && (
           <Button
@@ -109,7 +108,7 @@ export function PageHeader({
           </button>
 
           {showNotificationDropdown && (
-            <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-xl shadow-lg border border-slate-200 z-50">
+            <div className="absolute right-0 top-full mt-2 w-[min(20rem,calc(100vw-1.5rem))] bg-white rounded shadow-md border border-[var(--uq-line)] z-50">
               <div className="p-4 border-b border-slate-200 flex items-center justify-between">
                 <h3 className="font-semibold text-slate-900">Notifications</h3>
                 <button
@@ -173,6 +172,9 @@ export function PageHeader({
           <Power className="h-4 w-4" />
         </button>
       </div>
+      </div>
+
+      {leading && <div className="w-full min-w-0 lg:order-2 lg:flex-1">{leading}</div>}
       </div>
     </div>
   )

@@ -1,11 +1,27 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BookMarked } from 'lucide-react'
 import { RULES } from '../lib/rulesPreview'
 import { SCOPE_AGENTS, rulesForAgent, type ScopeAgentId } from '../lib/agentScopes'
+import { loadSourcedRules, type SourcedRule } from '../lib/sourcedLibrary'
 
 export function RulesPage() {
   const [agent, setAgent] = useState<ScopeAgentId | 'all'>('foundation')
   const [query, setQuery] = useState('')
+  const [sourcedRules, setSourcedRules] = useState<SourcedRule[]>([])
+
+  useEffect(() => {
+    let alive = true
+    loadSourcedRules()
+      .then((rows) => {
+        if (alive) setSourcedRules(rows)
+      })
+      .catch(() => {
+        if (alive) setSourcedRules([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
   const rows = useMemo(() => {
     const base = agent === 'all' ? RULES : rulesForAgent(agent)
     const q = query.trim().toLowerCase()
@@ -47,6 +63,33 @@ export function RulesPage() {
         </label>
       </div>
       <p className="rules-page__count">{rows.length} shown</p>
+      {sourcedRules.length > 0 ? (
+        <section className="rules-page__sourced">
+          <h2>Sourced foundation parameters</h2>
+          <p>
+            {sourcedRules.length} values from {sourcedRules[0]?.sourceDocument} stay unreviewed.
+            Assumed or blank inputs are not treated as verified engineering rules.
+          </p>
+          <ul className="os-list">
+            {sourcedRules.map((rule) => (
+              <li key={rule.id}>
+                <div className="os-list__row">
+                  <div className="os-list__main">
+                    <span className="os-list__body">
+                      <span className="os-list__title">{rule.name}</span>
+                      <span className="os-list__meta">
+                        <span className="os-list__chip">{rule.value == null ? 'blank' : String(rule.value)}</span>
+                        <span className="os-list__mute">{rule.unit || 'unit not stated'}</span>
+                        <span className="os-list__status is-draft">unreviewed · {rule.sourceStatus}</span>
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {rows.length === 0 ? (
         <p className="os-list__empty">No rule matches.</p>
       ) : (
