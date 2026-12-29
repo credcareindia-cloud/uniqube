@@ -48,6 +48,10 @@ type AgentMarks = {
   structure: boolean
   mep: boolean
   architecture: boolean
+  foundationApproved: boolean
+  structureApproved: boolean
+  mepApproved: boolean
+  architectureApproved: boolean
   dryCost: boolean
   packages: boolean
   openQuestions: number
@@ -58,6 +62,10 @@ const EMPTY_AGENTS: AgentMarks = {
   structure: false,
   mep: false,
   architecture: false,
+  foundationApproved: false,
+  structureApproved: false,
+  mepApproved: false,
+  architectureApproved: false,
   dryCost: false,
   packages: false,
   openQuestions: 0,
@@ -82,7 +90,7 @@ function subscribeSidebarMarks(listener: () => void) {
   }
 }
 
-/** A tick means the step has been run. BOQ and Offer are ticked once all four have figures. */
+/** A tick means the step has been run. BOQ / Offer still wait for approvals. */
 export function useSidebarMarks(projectId: string | null): SidebarMarks {
   const documents = useAppStore((s) => s.documents)
   const client = useAppStore((s) => s.projectContext.client)
@@ -97,8 +105,8 @@ export function useSidebarMarks(projectId: string | null): SidebarMarks {
   useEffect(() => subscribeSidebarMarks(() => setEpoch((value) => value + 1)), [])
 
   useEffect(() => {
-    setAgents(EMPTY_AGENTS)
     if (!projectId) {
+      setAgents(EMPTY_AGENTS)
       return
     }
     let cancelled = false
@@ -113,11 +121,20 @@ export function useSidebarMarks(projectId: string | null): SidebarMarks {
     ])
       .then(([engine, superState, mepState, archState, dryCost, packages, memory]) => {
         if (cancelled) return
+        const mepCounted =
+          mepState.inputs.fixtures.some((row) => row.count > 0) ||
+          Boolean(mepState.inputs.settings.coolingWm2) ||
+          Boolean(mepState.inputs.settings.sanitary.wc) ||
+          Boolean(mepState.result?.boq?.length)
         setAgents({
           foundation: Boolean(engine.result),
           structure: Boolean(superState.result),
-          mep: Boolean(mepState.result?.boq?.length),
+          mep: mepCounted,
           architecture: Boolean(archState?.result?.lines?.length),
+          foundationApproved: Boolean(engine.result && engine.overrides.approvedBy),
+          structureApproved: Boolean(superState.result && superState.overrides.approvedBy),
+          mepApproved: Boolean(mepState.overrides.approvedBy),
+          architectureApproved: Boolean(archState?.overrides?.approvedBy),
           dryCost: Boolean(dryCost && sheetTotal(dryCost.material) > 0 && sheetTotal(dryCost.labour) > 0),
           packages: Boolean(packages && packages.library.length > 0 && packages.packages.length > 0),
           openQuestions: memory.filter((item) => item.kind === 'question' && item.status === 'open').length,
@@ -133,11 +150,12 @@ export function useSidebarMarks(projectId: string | null): SidebarMarks {
 
   if (!projectId) return EMPTY
 
-  const boq = agents.foundation && agents.structure && agents.mep && agents.architecture
+  const boq =
+    agents.foundationApproved && agents.structureApproved && agents.mepApproved && agents.architectureApproved
 
   return {
     documents: documents.some((doc) => doc.status === 'ready'),
-    setup: Boolean(client.trim() && (location.trim() || buildingType.trim() || scopeNotes.trim())),
+    setup: Boolean(client.trim() || location.trim() || buildingType.trim() || scopeNotes.trim()),
     costing: lines.some((line) => line.quantity > 0 && line.unitPrice > 0),
     packages: agents.packages,
     rules: false,
@@ -147,8 +165,8 @@ export function useSidebarMarks(projectId: string | null): SidebarMarks {
     architecture: agents.architecture,
     boq,
     dryCost: agents.dryCost,
-    memory: false,
-    share: false,
+    memory: agents.openQuestions === 0,
+    share: boq,
     revisions: Boolean(revision?.working?.baseRevisionId && !revision.working.changed),
   }
 }

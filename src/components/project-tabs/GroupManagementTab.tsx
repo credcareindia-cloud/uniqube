@@ -269,7 +269,9 @@ export function GroupManagementTab({
 
   if (loading) {
     return (
-      <CardGridSkeleton label="Loading groups" />
+      <div className="bg-white rounded-lg border border-slate-200 p-6">
+        <CardGridSkeleton cards={4} label="Loading groups" />
+      </div>
     )
   }
 
@@ -435,7 +437,6 @@ export function GroupManagementTab({
             status: 'PENDING' as any,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
-            metadata: editingPanel.metadata ?? undefined,
           }}
           projectId={projectId.toString()}
           availableStatuses={statuses}

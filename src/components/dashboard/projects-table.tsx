@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { api, Project } from '@/services/api'
+import { CardListSkeleton } from '@/components/ui/Skeletons'
 
 interface ProjectsTableProps {
   onCreateProject?: () => void
@@ -51,7 +52,7 @@ export function ProjectsTable({ onCreateProject }: ProjectsTableProps) {
           <div className="col-span-2 text-right">Actions</div>
         </div>
         {isLoading ? (
-          <div className="px-4 py-6 text-sm text-[#B8BCC8]">Loading projects...</div>
+          <CardListSkeleton rows={4} label="Loading projects" />
         ) : projects.length === 0 ? (
           <div className="px-4 py-6 text-sm text-[#B8BCC8]">No projects found</div>
         ) : (
@@ -69,7 +70,7 @@ export function ProjectsTable({ onCreateProject }: ProjectsTableProps) {
                 </div>
               </div>
               <div className="col-span-3 text-sm text-[#B8BCC8]">
-                {project.lastUpdated ? new Date(project.lastUpdated).toLocaleString() : '—'}
+                {new Date(project.lastUpdated).toLocaleString()}
               </div>
               <div className="col-span-2 flex justify-end">
                 <Button 

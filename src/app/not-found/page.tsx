@@ -45,9 +45,7 @@ export default function NotFoundPage() {
   const { isAuthenticated, isLoading } = useAuth()
 
   if (isLoading) {
-    return (
-      <WorkspaceSkeleton />
-    )
+    return <WorkspaceSkeleton />
   }
 
   if (isAuthenticated) {

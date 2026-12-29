@@ -8874,10 +8874,16 @@ export async function initializeViewer(containerId: string = "container") {
               Scan this QR code to view element details and submit reports
             </p>
           </div>
-          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
             <input type="checkbox" id="print-with-name" checked style="width: 16px; height: 16px; cursor: pointer; accent-color: #64748b;" />
             <label for="print-with-name" style="margin: 0; font-size: 13px; color: #94a3b8; cursor: pointer; user-select: none;">
               Include panel name on QR code
+            </label>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <input type="checkbox" id="print-with-logo" checked style="width: 16px; height: 16px; cursor: pointer; accent-color: #64748b;" />
+            <label for="print-with-logo" style="margin: 0; font-size: 13px; color: #94a3b8; cursor: pointer; user-select: none;">
+              Include company logo on QR code
             </label>
           </div>
           <div style="display: flex; gap: 8px;">
@@ -8926,18 +8932,21 @@ export async function initializeViewer(containerId: string = "container") {
         const downloadJpgBtn = qrInfo.querySelector('#download-jpg-btn') as HTMLButtonElement;
         const downloadPdfBtn = qrInfo.querySelector('#download-pdf-btn') as HTMLButtonElement;
         const printWithNameCheckbox = qrInfo.querySelector('#print-with-name') as HTMLInputElement;
+        const printWithLogoCheckbox = qrInfo.querySelector('#print-with-logo') as HTMLInputElement;
 
         if (downloadJpgBtn) {
           downloadJpgBtn.addEventListener('click', () => {
             const includeName = printWithNameCheckbox?.checked ?? true;
-            downloadStickerJPG(qrUrl, panelName, includeName);
+            const includeLogo = printWithLogoCheckbox?.checked ?? true;
+            downloadStickerJPG(qrUrl, panelName, includeName, includeLogo);
           });
         }
 
         if (downloadPdfBtn) {
           downloadPdfBtn.addEventListener('click', () => {
             const includeName = printWithNameCheckbox?.checked ?? true;
-            downloadStickerPDF(qrUrl, panelName, includeName);
+            const includeLogo = printWithLogoCheckbox?.checked ?? true;
+            downloadStickerPDF(qrUrl, panelName, includeName, includeLogo);
           });
         }
       }
@@ -8959,7 +8968,7 @@ export async function initializeViewer(containerId: string = "container") {
   };
 
   // Download sticker as JPG function 
-  const downloadStickerJPG = async (qrUrl: string, panelName: string, includeName: boolean) => {
+  const downloadStickerJPG = async (qrUrl: string, panelName: string, includeName: boolean, includeLogo: boolean = true) => {
     try {
       // Sticker dimensions: 3" x 1.5" LANDSCAPE at 300 DPI for print quality
       const DPI = 300;
@@ -8998,19 +9007,59 @@ export async function initializeViewer(containerId: string = "container") {
       const qrY = (stickerHeight - qrSize) / 2;
       ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
 
+      // ========================================
+      // LOGO RENDERING
+      // ========================================
+      let logoY = 20;
+      let logoHeight = 0;
+
+      try {
+        const logo = new Image();
+        logo.crossOrigin = 'anonymous';
+
+        await new Promise<void>((resolve, reject) => {
+          logo.onload = () => resolve();
+          logo.onerror = () => reject(new Error('Failed to load logo'));
+
+          logo.src = '/Uniqube_QR_logo.jpg';
+        });
+
+        const rightAreaX = qrX + qrSize + 40;
+        const rightAreaWidth = stickerWidth - rightAreaX - 30;
+        const maxLogoHeight = 200;
+
+        let logoWidth = logo.width;
+        logoHeight = logo.height;
+
+        const scaleWidth = rightAreaWidth / logoWidth;
+        const scaleHeight = maxLogoHeight / logoHeight;
+        const scale = Math.min(scaleWidth, scaleHeight, 1);
+
+        logoWidth = logoWidth * scale;
+        logoHeight = logoHeight * scale;
+
+        const logoX = stickerWidth - logoWidth - 30;
+        logoY = 20;
+
+        if (includeLogo) {
+          ctx.drawImage(logo, logoX, logoY, logoWidth, logoHeight);
+        }
+      } catch (err) {
+        console.warn('Could not load logo for layout calculation', err);
+      }
 
 
       if (includeName && panelName) {
 
-        // Dinesh: put every panel name right next to the QR code (left-aligned), in the
-        // lower area beside the QR, below the pre-printed logo.
-        const gapFromQR = 25;
-        const rightEdgePadding = 40;
+        const minPaddingFromQR = 20;
+        const preferredPaddingFromEdge = 100;
+        const minPaddingFromEdge = 50;
 
-        const textAreaStartX = qrX + qrSize + gapFromQR;
+        const textAreaStartX = qrX + qrSize + minPaddingFromQR;
+
 
         ctx.fillStyle = '#000000';
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
 
 
@@ -9018,8 +9067,17 @@ export async function initializeViewer(containerId: string = "container") {
         ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`;
 
 
-        const textAreaEndX = stickerWidth - rightEdgePadding;
-        const textAreaWidth = textAreaEndX - textAreaStartX;
+        let textAreaEndX = stickerWidth - preferredPaddingFromEdge;
+        let textAreaWidth = textAreaEndX - textAreaStartX;
+
+
+        let textWidth = ctx.measureText(panelName).width;
+
+
+        if (textWidth > textAreaWidth) {
+          textAreaEndX = stickerWidth - minPaddingFromEdge;
+          textAreaWidth = textAreaEndX - textAreaStartX;
+        }
 
 
 
@@ -9091,11 +9149,10 @@ export async function initializeViewer(containerId: string = "container") {
         }
 
 
-        // The physical sticker has the UniQube logo pre-printed in the upper-right,
-        // so keep that area clear and place the name in the original bottom-right zone
-        // (below where the 200px-tall logo used to be drawn at y = 20), aligned with
-        // the marked spot beside the bottom of the QR code.
-        const verticalCenter = 373;
+        const logoBottom = logoY + logoHeight + 10;
+        const stickerBottom = stickerHeight - 10;
+        const availableVerticalSpace = stickerBottom - logoBottom;
+        const verticalCenter = logoBottom + (availableVerticalSpace / 2);
 
         const lineHeight = fontSize * 1.1;
 
@@ -9103,11 +9160,30 @@ export async function initializeViewer(containerId: string = "container") {
           const line1Y = verticalCenter - (lineHeight / 2) + (fontSize * 0.1);
           const line2Y = verticalCenter + (lineHeight / 2) + (fontSize * 0.1);
 
-          ctx.fillText(lines[0], textAreaStartX, line1Y, textAreaWidth);
-          ctx.fillText(lines[1], textAreaStartX, line2Y, textAreaWidth);
+          const textX = textAreaEndX;
+
+          const width1 = ctx.measureText(lines[0]).width;
+          const width2 = ctx.measureText(lines[1]).width;
+
+          if (width1 < width2) {
+            const bottomLineStart = textX - width2;
+            const bottomLineCenter = bottomLineStart + (width2 / 2);
+
+            const topLineStart = bottomLineCenter - (width1 / 2);
+
+            ctx.textAlign = 'left';
+            ctx.fillText(lines[0], topLineStart, line1Y);
+
+            ctx.textAlign = 'right';
+            ctx.fillText(lines[1], textX, line2Y);
+          } else {
+            ctx.fillText(lines[0], textX, line1Y, textAreaWidth);
+            ctx.fillText(lines[1], textX, line2Y, textAreaWidth);
+          }
         } else {
           const textY = verticalCenter + (fontSize * 0.1);
-          ctx.fillText(panelName, textAreaStartX, textY, textAreaWidth);
+          const textX = textAreaEndX;
+          ctx.fillText(panelName, textX, textY, textAreaWidth);
         }
       }
 
@@ -9136,7 +9212,7 @@ export async function initializeViewer(containerId: string = "container") {
   };
 
   // Download sticker as PDF function
-  const downloadStickerPDF = async (qrUrl: string, panelName: string, includeName: boolean) => {
+  const downloadStickerPDF = async (qrUrl: string, panelName: string, includeName: boolean, includeLogo: boolean = true) => {
     try {
       // Use same dimensions as JPG: 3" x 1.5" LANDSCAPE at 300 DPI
       const DPI = 300;
@@ -9174,25 +9250,76 @@ export async function initializeViewer(containerId: string = "container") {
       const qrY = (stickerHeight - qrSize) / 2;
       ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
 
+      // ========================================
+      // LOGO RENDERING (Optional)
+      // ========================================
+      // Set includeLogo to false to disable logo rendering
+      // This can be controlled via the "Include company logo" checkbox in the UI
+
+      // Declare logo position variables (used later for text positioning)
+      // Always load logo to calculate dimensions and preserve text layout
+      let logoY = 20;
+      let logoHeight = 0;
+
+      try {
+        // Load and draw logo
+        const logo = new Image();
+        logo.crossOrigin = 'anonymous';
+
+        await new Promise<void>((resolve, reject) => {
+          logo.onload = () => resolve();
+          logo.onerror = () => reject(new Error('Failed to load logo'));
+          logo.src = '/Uniqube_QR_logo.jpg';
+        });
+
+        const rightAreaX = qrX + qrSize + 40;
+        const rightAreaWidth = stickerWidth - rightAreaX - 30;
+        const maxLogoHeight = 200;
+
+        let logoWidth = logo.width;
+        logoHeight = logo.height;
+
+        const scaleWidth = rightAreaWidth / logoWidth;
+        const scaleHeight = maxLogoHeight / logoHeight;
+        const scale = Math.min(scaleWidth, scaleHeight, 1);
+
+        logoWidth = logoWidth * scale;
+        logoHeight = logoHeight * scale;
+
+        const logoX = stickerWidth - logoWidth - 30;
+        logoY = 20;
+
+        if (includeLogo) {
+          ctx.drawImage(logo, logoX, logoY, logoWidth, logoHeight);
+        }
+      } catch (err) {
+        console.warn('Could not load logo for layout calculation', err);
+      }
 
       // Draw panel name (same logic as JPG)
       if (includeName && panelName) {
-        // Dinesh: put every panel name right next to the QR code (left-aligned), in the
-        // lower area beside the QR, below the pre-printed logo.
-        const gapFromQR = 25;
-        const rightEdgePadding = 40;
+        const minPaddingFromQR = 20;
+        const preferredPaddingFromEdge = 100;
+        const minPaddingFromEdge = 50;
 
-        const textAreaStartX = qrX + qrSize + gapFromQR;
+        const textAreaStartX = qrX + qrSize + minPaddingFromQR;
 
         ctx.fillStyle = '#000000';
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
 
         let fontSize = 72;
         ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`;
 
-        const textAreaEndX = stickerWidth - rightEdgePadding;
-        const textAreaWidth = textAreaEndX - textAreaStartX;
+        let textAreaEndX = stickerWidth - preferredPaddingFromEdge;
+        let textAreaWidth = textAreaEndX - textAreaStartX;
+
+        let textWidth = ctx.measureText(panelName).width;
+
+        if (textWidth > textAreaWidth) {
+          textAreaEndX = stickerWidth - minPaddingFromEdge;
+          textAreaWidth = textAreaEndX - textAreaStartX;
+        }
 
         let lines = [panelName];
         let isMultiLine = false;
@@ -9252,11 +9379,10 @@ export async function initializeViewer(containerId: string = "container") {
           });
         }
 
-        // The physical sticker has the UniQube logo pre-printed in the upper-right,
-        // so keep that area clear and place the name in the original bottom-right zone
-        // (below where the 200px-tall logo used to be drawn at y = 20), aligned with
-        // the marked spot beside the bottom of the QR code.
-        const verticalCenter = 373;
+        const logoBottom = logoY + logoHeight + 10;
+        const stickerBottom = stickerHeight - 10;
+        const availableVerticalSpace = stickerBottom - logoBottom;
+        const verticalCenter = logoBottom + (availableVerticalSpace / 2);
 
         const lineHeight = fontSize * 1.1;
 
@@ -9264,11 +9390,29 @@ export async function initializeViewer(containerId: string = "container") {
           const line1Y = verticalCenter - (lineHeight / 2) + (fontSize * 0.1);
           const line2Y = verticalCenter + (lineHeight / 2) + (fontSize * 0.1);
 
-          ctx.fillText(lines[0], textAreaStartX, line1Y, textAreaWidth);
-          ctx.fillText(lines[1], textAreaStartX, line2Y, textAreaWidth);
+          const textX = textAreaEndX;
+
+          const width1 = ctx.measureText(lines[0]).width;
+          const width2 = ctx.measureText(lines[1]).width;
+
+          if (width1 < width2) {
+            const bottomLineStart = textX - width2;
+            const bottomLineCenter = bottomLineStart + (width2 / 2);
+            const topLineStart = bottomLineCenter - (width1 / 2);
+
+            ctx.textAlign = 'left';
+            ctx.fillText(lines[0], topLineStart, line1Y);
+
+            ctx.textAlign = 'right';
+            ctx.fillText(lines[1], textX, line2Y);
+          } else {
+            ctx.fillText(lines[0], textX, line1Y, textAreaWidth);
+            ctx.fillText(lines[1], textX, line2Y, textAreaWidth);
+          }
         } else {
           const textY = verticalCenter + (fontSize * 0.1);
-          ctx.fillText(panelName, textAreaStartX, textY, textAreaWidth);
+          const textX = textAreaEndX;
+          ctx.fillText(panelName, textX, textY, textAreaWidth);
         }
       }
 

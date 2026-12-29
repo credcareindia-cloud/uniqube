@@ -251,7 +251,7 @@ export function runFraming(input: FramingInput): FramingOutput {
 
   const suspended = input.storeyCount >= 2
   if (!suspended) {
-    notes.push('Single storey: no suspended floor to frame. Roof framing is out of scope in v0.1 (SA-05); external walls are load-bearing for foundations (WC-02). Promote internal walls if the roof bears on them.')
+    notes.push('Single storey: no suspended floor to frame. Roof framing is out of scope in v0.1 (SA-05); external walls are load-bearing for foundations (WC-02). Promote internal walls at the review gate if the roof bears on them.')
     zones = buildZones(levelId, footprint, lines, rooms, p.nodeSnapTol)
     for (const z of zones) decisions.push({ zoneId: z.id, direction: null, spanMm: null, receivingWallIds: [], case: 'none', scoreBreakdown: [], status: 'none', ruleIds: ['SA-05'], note: 'No floor framing on a single-storey plan.' })
   } else {
@@ -284,7 +284,7 @@ export function runFraming(input: FramingInput): FramingOutput {
       let d: FramingDecision
       if (forced) {
         const span = forced === 'x' ? z.Lx : z.Ly
-        d = { zoneId: z.id, direction: forced, spanMm: span, receivingWallIds: receivingWalls(z, forced, walls, p.nodeSnapTol).map((w) => w.id), case: short > p.spanMax ? 'B' : long > p.spanMax ? 'A' : 'C', scoreBreakdown: [], status: 'engineer-set', ruleIds: ['RG-02'], note: 'Direction set by your team.' }
+        d = { zoneId: z.id, direction: forced, spanMm: span, receivingWallIds: receivingWalls(z, forced, walls, p.nodeSnapTol).map((w) => w.id), case: short > p.spanMax ? 'B' : long > p.spanMax ? 'A' : 'C', scoreBreakdown: [], status: 'engineer-set', ruleIds: ['RG-02'], note: 'Direction set by the engineer at the review gate.' }
       } else if (corridorZone) {
         d = { zoneId: z.id, direction: shortDir, spanMm: short, receivingWallIds: receivingWalls(z, shortDir, walls, p.nodeSnapTol).map((w) => w.id), case: 'corridor', scoreBreakdown: [], status: 'auto', ruleIds: ['SA-01'], note: 'Corridor: framed across its width.' }
       } else if (short > p.spanMax) {
@@ -321,8 +321,8 @@ export function runFraming(input: FramingInput): FramingOutput {
   for (const w of walls) {
     const forced = overrides.wallClasses[w.id]
     let c: WallClass
-    if (forced) c = { wallId: w.id, class: forced, reasonRuleIds: ['RG-02'], reason: 'Set by your team.' }
-    else if (receiving.has(w.id)) c = { wallId: w.id, class: 'LB', reasonRuleIds: ['WC-01'], reason: 'Receives joists from the floor above.' }
+    if (forced) c = { wallId: w.id, class: forced, reasonRuleIds: ['RG-02'], reason: 'Set by the engineer at the review gate.' }
+    else if (receiving.has(w.id)) c = { wallId: w.id, class: 'LB', reasonRuleIds: ['WC-01'], reason: 'Receives joists from an approved framing decision.' }
     else if (w.isExternal) c = { wallId: w.id, class: 'LB', reasonRuleIds: ['WC-02'], reason: 'External wall: load-bearing for foundation purposes.' }
     else if (lines.some((l) => l.wallIds.includes(w.id) && (l.category === 'core' || l.category === 'engineer'))) c = { wallId: w.id, class: 'LB', reasonRuleIds: ['WC-03'], reason: 'Supports a void trimmer or was promoted as a support line.' }
     else c = { wallId: w.id, class: 'NLB', reasonRuleIds: ['WC-06'], reason: 'No joists land on it and it is not external.' }

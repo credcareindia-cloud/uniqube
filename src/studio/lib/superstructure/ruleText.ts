@@ -53,6 +53,6 @@ export const SUPER_RULES: SuperRule[] = [
   R('SS-C4', 'Totals', 'Gross LGS', 'Gross = net × 1.05 wastage.'),
   R('SS-C5', 'Totals', 'HRS and counted items', 'HRS weight is reported separately from LGS. Anchors and rods are counted items outside the LGS weight and both factors.'),
   R('SS-C6', 'Totals', 'kg/m² and calibration', 'kg/m² per level is reported for every run. F-KGM2 fires once the calibrated range per building type is filled from completed projects.'),
-  R('SS-G1', 'Notes', 'What the notes mean', 'A red note stops the offer until it is fixed. Other notes are for information. The section limit table only gives a note and never changes a size.'),
-  R('SS-G2', 'Notes', 'Rates', 'Every quantity is priced on the BOQ. Steel uses the project steel rates and the rest uses the price list.'),
+  R('SS-G1', 'Gate', 'Flag policy', 'Red flags block the issue of the estimate; amber flags need engineer acknowledgement before approval. The section limit table flags only (F-SECTION-LIMIT) and never resizes.'),
+  R('SS-G2', 'Gate', 'Rates', 'All rates are null except connectors at 0.1 AED/kg. Quantities are issued without prices until UNIQUBE fills the rate table.'),
 ]

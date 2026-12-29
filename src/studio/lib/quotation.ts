@@ -1,6 +1,5 @@
-import type { BillScope, ProjectContext, TakeoffLine } from '../types'
+import type { ProjectContext, TakeoffLine } from '../types'
 import { ELEMENTS, SYSTEMS, buildUpFor, type SystemId } from './elements'
-import { DEFAULT_BILL_SCOPE, billScopeOf, type PricedBillLine } from './engineBill'
 import type { Estimate } from './estimate'
 import { roundedBoq } from './foundation/engine'
 import { foundationTypeName } from './foundation/rules'
@@ -20,21 +19,6 @@ const OFFER_COPY: Partial<Record<SystemId, string>> = {
     'Aluminum Doors & Windows – Supply, fabrication, glazing, delivery and installation of complete aluminum doors, windows, ironmongery, sealants, glazing accessories and all associated components in accordance with the approved drawings and specifications. Non-thermal aluminum profiles with double glass: 6 mm low performance glass + 12 mm air spacer + 6 mm clear tempered glass.',
   mep:
     'MEP Installation Works – Installation of Client-supplied MEP first fix elements on panels/modules including unloading, handling, positioning, fixing, coordination with other trades and all associated installation works required for complete installation.',
-}
-
-/** Used instead of the standard text when that work is switched on for this offer. */
-const FULL_COPY: Partial<Record<SystemId, string>> = {
-  mep:
-    'MEP Works – Supply, installation, testing and commissioning of the electrical, lighting, data, air conditioning, ventilation, water supply, drainage and fire alarm systems inside the building, including distribution boards, wiring, conduits, ductwork, pipework, fixtures and all associated components. Utility connections outside the building are excluded.',
-  foundation:
-    'Sub Structure – Excavation, backfilling, blinding, formwork, reinforcement and concrete for the foundations, ground beams and ground slab, including damp-proofing and anti-termite treatment, up to the top of the ground slab.',
-}
-
-/** Exclusions that become inclusions when that work is switched on. */
-const SCOPE_LINES: Record<keyof BillScope, RegExp> = {
-  sub: /^Foundation works$/i,
-  finishes: /^(Concrete or screed works|Waterproofing|Finishing works|External envelope finish)/i,
-  mep: /^(MEP works – material supply|Sanitary wares|HVAC|Lighting fixtures)/i,
 }
 
 const OFFER_ORDER: SystemId[] = ['steel', 'roof', 'wall', 'ceiling', 'floor', 'openings', 'mep', 'additional', 'foundation']
@@ -115,8 +99,7 @@ export type ShareQuotation = {
   currency: string
   total: number | null
   rows: QuoteRow[]
-  /** Work beyond shell and core that this offer includes. */
-  scope: BillScope
+  approver: string
   foundationNote: string
   fileSlug: string
   /** Letter text from an offer draft, in place of the standard opening paragraph. */
@@ -173,13 +156,9 @@ function stamp(iso: string | null) {
   return `${dd}/${mm}/${date.getFullYear()}`
 }
 
-/** Elements a person drew on the takeoff: their build-ups are what the offer prices. */
-const drawnElements = (lines: TakeoffLine[]) => new Set(lines.filter((line) => line.quantity > 0 && line.element).map((line) => line.element as string))
-
-/** Build-ups drawn for one system, as offer text. */
-function buildUpText(system: SystemId, ctx: ProjectContext, lines: TakeoffLine[]): string[] {
-  const drawn = drawnElements(lines)
-  return ELEMENTS.filter((el) => el.system === system && drawn.has(el.id))
+/** Element build-ups in scope for one system, as offer text. Empty when nothing is selected. */
+function buildUpText(system: SystemId, ctx: ProjectContext): string[] {
+  return ELEMENTS.filter((el) => el.system === system && ctx.elements.includes(el.id))
     .map((el) => {
       const layers = buildUpFor(ctx, el).layers.map((layer) => layer.name.trim()).filter(Boolean)
       return layers.length ? `${el.label}: ${layers.join(', ')}` : ''
@@ -187,30 +166,17 @@ function buildUpText(system: SystemId, ctx: ProjectContext, lines: TakeoffLine[]
     .filter(Boolean)
 }
 
-/** The measured bill for one system, as offer text: exactly what is priced. */
-function billText(system: SystemId, bill: PricedBillLine[]): string[] {
-  const groups = new Map<string, string[]>()
-  for (const line of bill) {
-    if (!line.inOffer || line.system !== system || !(line.amount > 0)) continue
-    const text = line.description.replace(/, \d+ nr$/, '')
-    const list = groups.get(line.group) ?? []
-    if (!list.includes(text)) list.push(text)
-    groups.set(line.group, list)
-  }
-  return [...groups].map(([group, list]) => `${group}: ${list.map((text, i) => (i && /^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text)).join(', ')}`)
-}
-
 /**
- * Offer description for a system. Wall, roof, ceiling and floor are written from the lines that are
- * priced, so the scope text cannot contradict the bill. The rest keep the standard copy.
+ * Offer description for a system. Wall, roof, ceiling and floor are written from the build-ups the
+ * estimator priced, so the scope text cannot contradict the bill. Steel, openings and MEP describe
+ * scope rather than a specification and keep the standard copy.
  */
-export function systemScopeText(system: SystemId, ctx: ProjectContext, fallback: string, lines: TakeoffLine[] = [], bill: PricedBillLine[] = []): string {
-  const scope = billScopeOf(ctx)
-  if (system === 'wall' || system === 'roof' || system === 'ceiling' || system === 'floor' || system === 'additional') {
-    const parts = [...buildUpText(system, ctx, lines), ...billText(system, bill)]
+export function systemScopeText(system: SystemId, ctx: ProjectContext, fallback: string): string {
+  if (system === 'wall' || system === 'roof' || system === 'ceiling' || system === 'floor') {
+    const parts = buildUpText(system, ctx)
     if (parts.length) {
-      const label = system === 'additional' ? 'Finishing Works' : SYSTEMS.find((s) => s.id === system)?.label ?? 'System'
-      const steelNote = system === 'roof' || system === 'additional' ? '' : ' (steel structure considered separately)'
+      const label = SYSTEMS.find((s) => s.id === system)?.label ?? 'System'
+      const steelNote = system === 'roof' ? '' : ' (steel structure considered separately)'
       return `${label} – Supply and installation of the complete ${label.toLowerCase()}. ${parts.join('. ')}. Including fixing accessories, sealants, joint treatment and all associated components.${steelNote}`
     }
   }
@@ -218,20 +184,15 @@ export function systemScopeText(system: SystemId, ctx: ProjectContext, fallback:
     const notes = ['window', 'door'].map((id) => ctx.buildUps[id]?.notes?.trim()).filter(Boolean)
     if (notes.length) return `Aluminum Doors & Windows – Supply, fabrication, glazing, delivery and installation of complete aluminum doors, windows, ironmongery, sealants and glazing accessories. ${notes.join('. ')}.`
   }
-  if (system === 'mep' && scope.mep) return FULL_COPY.mep!
-  if (system === 'foundation' && scope.sub) return FULL_COPY.foundation!
   return OFFER_COPY[system] ?? fallback
 }
 
-/** The standard list, with the wall line written from what is priced and the switched-on work included. */
-export function offerInclusions(ctx: ProjectContext, lines: TakeoffLine[] = [], bill: PricedBillLine[] = []): Array<{ description: string; included: boolean }> {
-  const scope = billScopeOf(ctx)
-  const walls = [...buildUpText('wall', ctx, lines), ...billText('wall', bill)]
-  return INCLUSIONS.map((row) => {
-    if (row.description === WALL_INCLUSION_DEFAULT && walls.length) return { ...row, description: `Supply and installation. ${walls.join('. ')}` }
-    const on = (Object.keys(SCOPE_LINES) as Array<keyof BillScope>).some((key) => scope[key] && SCOPE_LINES[key].test(row.description))
-    return on ? { ...row, included: true } : row
-  })
+/** Inclusion list with the wall line written from the external and internal wall build-ups. */
+export function offerInclusions(ctx: ProjectContext): Array<{ description: string; included: boolean }> {
+  const walls = buildUpText('wall', ctx)
+  return INCLUSIONS.map((row) =>
+    row.description === WALL_INCLUSION_DEFAULT && walls.length ? { ...row, description: `Supply and installation. ${walls.join('. ')}` } : row,
+  )
 }
 
 const CONFLICTS: Array<{ exclusion: RegExp; layer: RegExp; label: string }> = [
@@ -241,12 +202,11 @@ const CONFLICTS: Array<{ exclusion: RegExp; layer: RegExp; label: string }> = [
   { exclusion: /Concrete or screed/i, layer: /screed|concrete topping/i, label: 'concrete or screed' },
 ]
 
-/** Drawn layers the bill prices that the exclusion list says are not in scope. Each one stops the offer. */
-export function scopeConflicts(ctx: ProjectContext, lines: TakeoffLine[]): string[] {
+/** Layers the bill prices that the exclusion list says are not in scope. Each one stops the offer. */
+export function scopeConflicts(ctx: ProjectContext): string[] {
   const out: string[] = []
-  const drawn = drawnElements(lines)
-  const excluded = offerInclusions(ctx).filter((row) => !row.included).map((row) => row.description)
-  for (const el of ELEMENTS.filter((item) => drawn.has(item.id) && item.system !== 'foundation')) {
+  const excluded = INCLUSIONS.filter((row) => !row.included).map((row) => row.description)
+  for (const el of ELEMENTS.filter((item) => ctx.elements.includes(item.id) && item.system !== 'foundation')) {
     for (const layer of buildUpFor(ctx, el).layers) {
       for (const rule of CONFLICTS) {
         if (rule.layer.test(layer.name) && excluded.some((text) => rule.exclusion.test(text))) {
@@ -268,11 +228,7 @@ export function scheduleOfRates(estimate: Estimate, lines: TakeoffLine[]): Sched
       if (kg > 0) out.push({ system: system.label, unit: 'kg', rate: Math.round((system.sell / kg) * 100) / 100, basis: 'per kg of LGS and HRS supplied and installed' })
       continue
     }
-    const own: Array<{ unit: string; quantity: number }> = lines.filter((line) => line.quantity > 0 && (ELEMENTS.find((el) => el.id === line.element)?.system ?? '') === system.id)
-    // Measured lines are layers of the same wall or roof, so the largest one stands for the area.
-    const layers = estimate.bill.filter((line) => line.inOffer && line.system === system.id && line.unit === 'm²' && line.net > 0)
-    const area = system.id === 'openings' ? layers.reduce((sum, line) => sum + line.net, 0) : Math.max(0, ...layers.map((line) => line.net))
-    if (!own.length && area > 0) own.push({ unit: 'm²', quantity: area })
+    const own = lines.filter((line) => line.quantity > 0 && (ELEMENTS.find((el) => el.id === line.element)?.system ?? '') === system.id)
     const byUnit = new Map<string, number>()
     for (const line of own) byUnit.set(line.unit, (byUnit.get(line.unit) ?? 0) + line.quantity)
     const top = [...byUnit.entries()].sort((a, b) => b[1] - a[1])[0]
@@ -280,12 +236,6 @@ export function scheduleOfRates(estimate: Estimate, lines: TakeoffLine[]): Sched
     out.push({ system: system.label, unit: unitLabel(top[0]), rate: Math.round((system.sell / top[1]) * 100) / 100, basis: `per ${unitLabel(top[0])} measured, all layers included` })
   }
   return out
-}
-
-/** Shell and core, or what this offer adds to it. */
-export function scopeName(scope: BillScope): string {
-  const extra = [scope.sub && 'foundations', scope.finishes && 'finishes', scope.mep && 'MEP'].filter(Boolean)
-  return extra.length ? `Shell and Core with ${extra.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : 'Shell and Core'
 }
 
 function addDays(date: Date, days: number) {
@@ -300,13 +250,11 @@ export function buildShareQuotation(input: {
   location: string
   buildingType: string
   currency: string
-  /** When the offer went out. Today for one that has not. */
-  issuedAt: string | null
+  approvedAt: string | null
+  approver: string | null
   priced: Array<{ system: SystemId; text: string; amount: number }>
   foundation: EngineResult | null
   context: ProjectContext
-  lines: TakeoffLine[]
-  bill: PricedBillLine[]
   schedule?: ScheduleRate[]
 }): ShareQuotation {
   const bySystem = new Map(input.priced.filter((row) => row.amount > 0).map((row) => [row.system, row]))
@@ -316,7 +264,7 @@ export function buildShareQuotation(input: {
     if (!line) return
     rows.push({
       no: String(rows.length + 1),
-      description: systemScopeText(id, input.context, line.text, input.lines, input.bill),
+      description: systemScopeText(id, input.context, line.text),
       qty: 1,
       unit: 'LS',
       unitAmount: line.amount,
@@ -324,8 +272,7 @@ export function buildShareQuotation(input: {
       measured: false,
     })
   })
-  const scope = billScopeOf(input.context)
-  const foundationRows = input.foundation && !scope.sub ? roundedBoq(input.foundation) : []
+  const foundationRows = input.foundation ? roundedBoq(input.foundation) : []
   const appendix: QuoteRow[] = []
   for (const row of foundationRows) {
     appendix.push({
@@ -339,7 +286,7 @@ export function buildShareQuotation(input: {
     })
   }
   const total = rows.some((row) => row.totalAmount != null) ? rows.reduce((sum, row) => sum + (row.totalAmount ?? 0), 0) : null
-  const issued = input.issuedAt ? new Date(input.issuedAt) : new Date()
+  const issued = input.approvedAt ? new Date(input.approvedAt) : new Date()
   const stated = input.context.jobInputs?.quoteValidUntil ? new Date(input.context.jobInputs.quoteValidUntil) : null
   const validUntil = stamp((stated && Number.isFinite(stated.getTime()) && stated > issued ? stated : addDays(issued, 30)).toISOString())
   const reviewed = input.context.commercials.ratesReviewedAt
@@ -351,20 +298,20 @@ export function buildShareQuotation(input: {
     : ''
   const slug = (input.projectName || 'quotation').replace(/[^\w-]+/g, '_')
   return {
-    date: stamp(input.issuedAt),
+    date: stamp(input.approvedAt),
     to: input.client.trim(),
     project: input.projectName.trim() || 'Project',
     location: input.location.trim(),
     building,
-    subject: `Proposal - Supply and installation of Steel Structural building (${scopeName(scope)})`,
+    subject: 'Proposal - Supply and installation of Steel Structural building (Shell and Core)',
     currency: input.currency || 'AED',
     total,
     rows,
-    scope,
+    approver: input.approver?.trim() || '—',
     foundationNote,
     validUntil,
     ratesDate,
-    inclusions: offerInclusions(input.context, input.lines, input.bill),
+    inclusions: offerInclusions(input.context),
     schedule: input.schedule ?? [],
     appendix,
     fileSlug: slug,
@@ -406,15 +353,12 @@ export function quotationInnerHtml(quote: ShareQuotation, logoSrc = '/UniQube_Lo
       <td class="tick">${row.included ? '' : '√'}</td>
     </tr>`,
   ).join('')
-  const has = quote.scope ?? DEFAULT_BILL_SCOPE
   const terms = [
     'The price shown on this quotation applies to the enquired quantities. In case of any change of quantities, UNIQUBE has the right to revise the price.',
     'Any other scope of work not quoted in the BOQ will be considered extra.',
-    has.sub
-      ? 'Laboratory testing, third party inspection and authority approvals are excluded.'
-      : 'Any foundation, laboratory testing, third party inspection and authority approvals are excluded. Foundation quantities in the appendix are for reference only.',
-    has.mep ? 'Any CCTV, access control, sprinkler system or external utility connection is excluded.' : 'Any CCTV, IT/cabling, FLS system, or any civil work is excluded.',
-    ...(has.mep ? [] : ['Any electrical equipment is excluded.']),
+    'Any foundation, laboratory testing, third party inspection and authority approvals are excluded, except measured foundation quantities listed in the bill where a unit amount is blank.',
+    'Any CCTV, IT/cabling, FLS system, or any civil work is excluded.',
+    'Any electrical equipment is excluded.',
     'Kitchen cabinets, wardrobes, vanities and all joinery works are excluded.',
     'Site office, rest area, power and water shall be provided by the main contractor free of charge.',
     'Equipment on the roof is not considered in the design and no provision is included.',
@@ -428,14 +372,11 @@ export function quotationInnerHtml(quote: ShareQuotation, logoSrc = '/UniQube_Lo
   ]
   const scope = [
     ['Superstructure – phased execution', 'Our scope includes installation of all load-bearing walls, floor truss, and external cement boards.'],
-    ...(has.mep
-      ? [['', 'MEP first fix, second fix, testing and commissioning inside the building are in our scope.']]
-      : [['', 'First-fix MEP services will be coordinated through wall framing.'], ['', 'Final MEP installation shall be completed by the MEP contractor.']]),
+    ['', 'First-fix MEP services will be coordinated through wall framing.'],
+    ['', 'Final MEP installation shall be completed by the MEP contractor.'],
     ['', 'Internal finishing boards will be fixed only after MEP completion and necessary approvals.'],
     ['', 'All brickwork is excluded from our scope.'],
-    has.finishes
-      ? ['Finishing works', 'Our scope includes the screed, waterproofing, tiling and painting listed in the bill.']
-      : ['Flooring works (not in our scope)', 'Tiling, screeding, and waterproofing on the floor area will be by the main contractor.'],
+    ['Flooring works (not in our scope)', 'Tiling, screeding, and waterproofing on the floor area will be by the main contractor.'],
     ['Roofing works', 'Our scope includes installation of roof trusses and aluminum sandwich panel of 100 mm thick.'],
     ['Ceiling works', 'Our scope includes installation of gypsum board ceiling with necessary framings and fittings.'],
     ['Aluminum works', 'Our scope includes installation of polyester powder coated (PEF) non-thermal aluminum profiles with double glazed windows, and external and internal doors infilled with aluminum sandwich panels.'],
@@ -464,15 +405,15 @@ export function quotationInnerHtml(quote: ShareQuotation, logoSrc = '/UniQube_Lo
     <h2>1. Project Overview</h2>
     <p>Project Name: ${esc(quote.building)}</p>
     <p>Project Address: ${esc(address)}</p>
-    <p>This proposal includes the Supply and installation of Steel Structural building (${esc(scopeName(has))}).</p>
+    <p>This proposal includes the Supply and installation of Steel Structural building (Shell and Core).</p>
     <h2>2. Estimated Project Costs</h2>
-    <p class="note">Quantities are measured from the drawings.</p>
+    <p class="note">Quantities measured from the drawings and approved by ${esc(quote.approver)}.</p>
     <table class="uq-table">
       <thead>
         <tr><th>Sl No.</th><th>Description</th><th>Qty</th><th>Unit</th><th>Unit Amount (${esc(quote.currency)})</th><th>Total Amount (${esc(quote.currency)})</th></tr>
       </thead>
       <tbody>
-        ${offerRows || '<tr><td colspan="6">No bill lines yet.</td></tr>'}
+        ${offerRows || '<tr><td colspan="6">No bill lines on this approval.</td></tr>'}
         ${totalRow}
       </tbody>
     </table>

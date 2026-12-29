@@ -621,14 +621,12 @@ export function ModelCreation({ onProjectCreated, onClose }: ModelCreationProps)
         <CardContent className="p-6">
           <div className="text-center space-y-4">
             <div className="flex items-center justify-center mb-2">
-              {processingStatus.status === 'processing' && (
-                <ProcessingSkeleton />
-              )}
+              {processingStatus.status === 'processing' && <ProcessingSkeleton />}
               {processingStatus.status === 'completed' && (
-                <CheckCircle className="h-12 w-12 text-green-600" />
+                <CheckCircle className="h-12 w-12 text-emerald-600" />
               )}
               {processingStatus.status === 'failed' && (
-                <AlertCircle className="h-12 w-12 text-red-600" />
+                <AlertCircle className="h-12 w-12 text-red-500" />
               )}
             </div>
 

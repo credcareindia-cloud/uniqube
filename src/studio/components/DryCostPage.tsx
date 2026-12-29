@@ -1,25 +1,22 @@
 import { useAppStore } from '../store'
 import { fmtAed } from '../lib/estimate'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   blankLabour,
   blankMaterial,
-  dryCostSources,
-  DryCostConflict,
-  dryCostPrint,
+  collectSources,
   lineAmount,
   loadDryCost,
   mergeDryCost,
   saveDryCost,
   sheetTotal,
+  takeoffSources,
   type DryCostSheet,
   type LabourRow,
   type MaterialRow,
+  type SourceLine,
 } from '../lib/dryCost'
-import { refreshMeasured } from '../lib/measured'
 import { DEFAULT_LABOUR_DAY_RATE } from '../lib/labourNorms'
-import { useAiDock, useAiTarget } from '../lib/aiDock'
-import { AiArtifactBar } from './AiArtifactBar'
 
 function parseNum(value: string): number | null {
   const trimmed = value.trim()
@@ -39,72 +36,31 @@ function dayRate() {
 export function DryCostPage({ projectId }: { projectId: string }) {
   const currency = useAppStore((s) => s.projectContext.commercials.currency || 'AED')
   const lines = useAppStore((s) => s.lines)
-  const bill = useAppStore((s) => s.projectContext.measured?.bill)
-  const scope = useAppStore((s) => s.projectContext.billScope)
-  const commercials = useAppStore((s) => s.projectContext.commercials)
-  const priceSheet = useAppStore((s) => s.priceSheet)
   const [sheet, setSheet] = useState<DryCostSheet | null>(null)
   const [tab, setTab] = useState<'material' | 'labour'>('material')
   const [notice, setNotice] = useState<string | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})
+  const sourcesRef = useRef<SourceLine[]>([])
   const readyRef = useRef(false)
-
-  const revRef = useRef<string | null>(null)
-  const printRef = useRef('')
-  const saveChain = useRef<Promise<void>>(Promise.resolve())
-  const sheetRef = useRef(sheet)
-  sheetRef.current = sheet
-  const changes = useAiDock((s) => s.changes)
-  const target = useAiDock((s) => (s.target?.page === 'dry_cost' ? s.target : null))
-  const seenChanges = useRef(changes)
-
-  /** Saves only real edits. When an agent or a colleague saved first, their copy is loaded instead. */
-  const save = useCallback((next: DryCostSheet) => {
-    const run = saveChain.current.then(async () => {
-      const print = dryCostPrint(next)
-      if (print === printRef.current) return
-      try {
-        revRef.current = await saveDryCost(projectId, next, revRef.current)
-        printRef.current = print
-      } catch (error) {
-        if (error instanceof DryCostConflict) {
-          await reloadRef.current()
-          return
-        }
-        setNotice(error instanceof Error ? error.message : 'Could not save the dry cost sheet.')
-      }
-    })
-    saveChain.current = run.catch(() => undefined)
-    return run
-  }, [projectId])
-
-  const reload = useCallback(async () => {
-    const saved = await loadDryCost(projectId)
-    revRef.current = saved?.rev ?? null
-    printRef.current = dryCostPrint(saved)
-    readyRef.current = true
-    setDraft({})
-    setSheet(mergeDryCost(saved, dryCostSources(), dayRate()))
-  }, [projectId])
-  const reloadRef = useRef(reload)
-  reloadRef.current = reload
 
   useEffect(() => {
     let alive = true
     readyRef.current = false
-    revRef.current = null
-    printRef.current = ''
     setSheet(null)
     setNotice(null)
     setDraft({})
-    refreshMeasured(projectId)
-      .catch(() => null)
-      .then(async () => {
-        if (alive) await reloadRef.current()
+    Promise.all([loadDryCost(projectId), collectSources(projectId)])
+      .then(([saved, sources]) => {
+        if (!alive) return
+        sourcesRef.current = sources
+        readyRef.current = true
+        setSheet(mergeDryCost(saved, [...sources, ...takeoffSources(useAppStore.getState().lines)], dayRate()))
       })
       .catch((error: unknown) => {
         if (!alive) return
+        readyRef.current = true
         setNotice(error instanceof Error ? error.message : 'Could not open the dry cost sheet.')
+        setSheet(mergeDryCost(null, takeoffSources(useAppStore.getState().lines), dayRate()))
       })
     return () => {
       alive = false
@@ -113,40 +69,28 @@ export function DryCostPage({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     if (!readyRef.current) return
-    setSheet((current) => (current ? mergeDryCost(current, dryCostSources(), dayRate()) : current))
-  }, [lines, bill, scope, priceSheet, commercials])
+    setSheet((current) => (current ? mergeDryCost(current, [...sourcesRef.current, ...takeoffSources(lines)], dayRate()) : current))
+  }, [lines])
+
+  const sheetRef = useRef(sheet)
+  sheetRef.current = sheet
 
   useEffect(() => {
-    if (seenChanges.current === changes) return
-    seenChanges.current = changes
-    if (!readyRef.current) return
-    saveChain.current = saveChain.current.then(() => reloadRef.current()).catch(() => undefined)
-  }, [changes])
-
-  useEffect(() => {
-    if (!sheet || !readyRef.current) return
-    const timer = window.setTimeout(() => void save(sheet), 400)
+    if (!sheet || !projectId) return
+    const timer = window.setTimeout(() => {
+      void saveDryCost(projectId, sheet).catch((error: unknown) => {
+        setNotice(error instanceof Error ? error.message : 'Could not save the dry cost sheet.')
+      })
+    }, 400)
     return () => window.clearTimeout(timer)
-  }, [save, sheet])
+  }, [projectId, sheet])
 
   useEffect(() => {
     return () => {
       const latest = sheetRef.current
-      if (latest && readyRef.current && dryCostPrint(latest) !== printRef.current) void saveDryCost(projectId, latest, revRef.current).catch(() => undefined)
+      if (latest && projectId) void saveDryCost(projectId, latest)
     }
   }, [projectId])
-
-  // Show the tab that holds the rows the agent just filled.
-  const shownTarget = useRef(0)
-  useEffect(() => {
-    const id = target?.itemIds.at(-1)
-    if (!id || !sheet || shownTarget.current === target!.seq) return
-    if (![...sheet.labour, ...sheet.material].some((row) => row.id === id)) return
-    shownTarget.current = target!.seq
-    if (sheet.labour.some((row) => row.id === id)) setTab('labour')
-    else setTab('material')
-  }, [target, sheet])
-  useAiTarget('dry_cost', Boolean(sheet))
 
   const materialTotal = sheet ? sheetTotal(sheet.material) : 0
   const labourTotal = sheet ? sheetTotal(sheet.labour) : 0
@@ -209,12 +153,10 @@ export function DryCostPage({ projectId }: { projectId: string }) {
 
   return (
     <div className="doc-page dry-cost">
-      <AiArtifactBar page="dry_cost" />
       <header>
         <h1>Dry cost</h1>
         <p>
-          What the work in this offer costs, before overhead and profit. Quantities and rates fill in by themselves. Type over any rate to change it here; clear it to go back to the BOQ rate.
-          Dry cost is not the BOQ material total, the revision direct cost, or the selling price.
+          The quantities from Sub structure, Super structure, MEP, Architecture and takeoff land here. Type the material rate and the labour rate on each line. The amount is quantity times rate.
         </p>
       </header>
       <div className="dry-cost__totals">
@@ -258,21 +200,21 @@ export function DryCostPage({ projectId }: { projectId: string }) {
               <tbody>
                 {sheet.material.length === 0 && (
                   <tr>
-                    <td colSpan={10}>No material lines yet. They appear once a plan is measured, or add a row.</td>
+                    <td colSpan={10}>No material lines yet. They appear when an agent writes a quantity, or add a row.</td>
                   </tr>
                 )}
                 {sheet.material.map((row, index) => {
                   const amount = lineAmount(row.qty, row.rate)
                   return (
-                    <tr key={row.id} data-ai-id={row.id}>
+                    <tr key={row.id}>
                       <td className="num">{index + 1}</td>
                       <td><input className="dry-cost__input dry-cost__input--code" value={row.code} onChange={(e) => patchMaterial(row.id, { code: e.target.value })} /></td>
-                      <td><textarea className="dry-cost__input dry-cost__input--desc" rows={2} value={row.description} onChange={(e) => patchMaterial(row.id, { description: e.target.value })} /></td>
+                      <td><input className="dry-cost__input dry-cost__input--desc" value={row.description} onChange={(e) => patchMaterial(row.id, { description: e.target.value })} /></td>
                       <td>{numberField(`${row.id}:qty`, row.qty, (qty) => patchMaterial(row.id, { qty }))}</td>
                       <td><input className="dry-cost__input dry-cost__input--unit" value={row.unit} onChange={(e) => patchMaterial(row.id, { unit: e.target.value })} /></td>
-                      <td>{numberField(`${row.id}:rate`, row.rate, (rate) => patchMaterial(row.id, { rate, rateTyped: rate != null }))}</td>
+                      <td>{numberField(`${row.id}:rate`, row.rate, (rate) => patchMaterial(row.id, { rate }))}</td>
                       <td className="num">{amount == null ? '' : fmtAed(amount, 2)}</td>
-                      <td>{row.source}{row.rateTyped ? ' · typed rate' : ' · follows Costing'}{row.rate == null ? ' · unpriced' : ''}</td>
+                      <td>{row.source}</td>
                       <td><input className="dry-cost__input dry-cost__input--note" value={row.remarks} onChange={(e) => patchMaterial(row.id, { remarks: e.target.value })} /></td>
                       <td><button type="button" className="dry-cost__remove" onClick={() => removeMaterial(row)} aria-label={`Remove material row ${index + 1}`}>Remove</button></td>
                     </tr>
@@ -321,7 +263,7 @@ export function DryCostPage({ projectId }: { projectId: string }) {
                 {sheet.labour.map((row, index) => {
                   const amount = lineAmount(row.qty, row.rate)
                   return (
-                    <tr key={row.id} data-ai-id={row.id}>
+                    <tr key={row.id}>
                       <td className="num">{index + 1}</td>
                       <td><input className="dry-cost__input dry-cost__input--code" value={row.code} onChange={(e) => patchLabour(row.id, { code: e.target.value })} /></td>
                       <td><input className="dry-cost__input dry-cost__input--trade" value={row.trade} onChange={(e) => patchLabour(row.id, { trade: e.target.value })} /></td>
@@ -347,7 +289,7 @@ export function DryCostPage({ projectId }: { projectId: string }) {
               </tfoot>
             </table>
           </div>
-          <p className="doc-page__note">Gang is the crew size. Quantity is the days that crew needs, and rate is what the crew costs per day. Lines whose rate already includes fitting have no labour row.</p>
+          <p className="doc-page__note">Gang is the crew size. The amount is quantity times rate, so enter man-days or man-hours in the quantity when the rate is per person.</p>
           <button type="button" className="os-btn" onClick={() => setSheet((current) => (current ? { ...current, labour: [...current.labour, blankLabour()] } : current))}>
             Add labour row
           </button>

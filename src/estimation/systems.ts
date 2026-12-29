@@ -12,7 +12,7 @@ export type EstimationSystemCard = {
 export const ESTIMATION_SYSTEMS: EstimationSystemCard[] = [
   {
     id: 'lgs',
-    title: 'LGS buildings',
+    title: 'LGS BUILDINGS',
     summary: 'Fast, lightweight and factory-precise.',
     image: '/estimation/lgs.jpg',
     buildSystem: 'LGS',
@@ -20,7 +20,7 @@ export const ESTIMATION_SYSTEMS: EstimationSystemCard[] = [
   },
   {
     id: 'precast',
-    title: 'Precast buildings',
+    title: 'PRECAST BUILDINGS',
     summary: 'Robust, repeatable and high-capacity.',
     image: '/estimation/precast.jpg',
     buildSystem: 'PRECAST',
@@ -28,7 +28,7 @@ export const ESTIMATION_SYSTEMS: EstimationSystemCard[] = [
   },
   {
     id: 'hybrid',
-    title: 'Hybrid (LGS + precast)',
+    title: 'SELECTIVE HYBRIDS',
     summary: 'The right system, exactly where it performs best.',
     image: '/estimation/hybrid.jpg',
     buildSystem: 'HYBRID',
@@ -36,7 +36,7 @@ export const ESTIMATION_SYSTEMS: EstimationSystemCard[] = [
   },
   {
     id: 'pods',
-    title: 'Factory-built pods',
+    title: 'FACTORY-BUILT PODS',
     summary: 'Fully serviced, finished and ready to install.',
     image: '/estimation/pods.jpg',
     estimatePath: (projectId) => `/projects/${projectId}/estimate/pods`,

@@ -1,7 +1,5 @@
 import React from 'react'
 import { ExternalLink, FileText, Package, Upload, Calculator } from 'lucide-react'
-import { estimateEntryPath } from '@/estimation/activeSystems'
-import { readProjectProduct } from '@/products'
 
 interface ProjectDetailsTabProps {
   project: any
@@ -76,11 +74,7 @@ export function ProjectDetailsTab({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
-                onClick={() => window.open(estimateEntryPath({
-                  projectId: project.id,
-                  product: readProjectProduct(project),
-                  quoteId: typeof project.metadata?.quoteRequestId === 'string' ? project.metadata.quoteRequestId : null,
-                }), '_blank', 'noopener,noreferrer')}
+                onClick={() => window.open(`/projects/${project.id}/estimate`, '_blank', 'noopener,noreferrer')}
                 className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-amber-900 bg-white border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors"
               >
                 <Calculator className="h-4 w-4" />

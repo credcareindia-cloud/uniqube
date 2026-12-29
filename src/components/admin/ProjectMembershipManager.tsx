@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { api } from '@/services/api';
+import { CardListSkeleton, UserListSkeleton } from '@/components/ui/Skeletons';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { Project, User, ProjectMember } from '@/services/api';
 import { toast } from '@/components/ui/use-toast';
 import { useRBAC } from '@/contexts/RBACContext';
@@ -182,10 +184,7 @@ export const ProjectMembershipManager: React.FC<ProjectMembershipManagerProps> =
               </div>
 
               {loading ? (
-                <div className="text-center py-8">
-                  <Loader2 className="h-8 w-8 text-slate-400 mx-auto mb-2 animate-spin" />
-                  <p className="text-slate-600 text-sm">Loading projects...</p>
-                </div>
+                <CardListSkeleton rows={4} label="Loading projects" />
               ) : (
                 <div className="space-y-2">
                   {filteredProjects.map((project) => (
@@ -228,10 +227,7 @@ export const ProjectMembershipManager: React.FC<ProjectMembershipManagerProps> =
                 </div>
 
                 {membersLoading ? (
-                  <div className="text-center py-8">
-                    <Loader2 className="h-8 w-8 text-slate-400 mx-auto mb-2 animate-spin" />
-                    <p className="text-slate-600 text-sm">Loading members...</p>
-                  </div>
+                  <UserListSkeleton />
                 ) : (
                   <div className="space-y-3">
                     {members.map((member) => (
@@ -293,9 +289,7 @@ export const ProjectMembershipManager: React.FC<ProjectMembershipManagerProps> =
                   <Label htmlFor="user" className="text-slate-700 font-medium text-sm">Select User</Label>
                   <p className="text-xs text-slate-500 mb-2">User will be assigned with their organization role</p>
                   {usersLoading ? (
-                    <div className="mt-1 p-3 bg-slate-50 border border-slate-300 rounded-lg text-center">
-                      <p className="text-slate-600 text-sm">Loading users...</p>
-                    </div>
+                    <Skeleton className="mt-1 h-10 w-full" />
                   ) : (
                     <select
                       id="user"

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Plus, Save, Trash2 } from 'lucide-react'
 import { EstimateStudioSkeleton } from '@/components/ui/Skeletons'
 import { useAuth } from '@/contexts/AuthContext'
@@ -7,9 +7,6 @@ import { useRBAC } from '@/contexts/RBACContext'
 import { authenticatedFetch } from '@/utils/authenticatedFetch'
 import { apiFetch } from '@/studio/lib/api'
 import { estimationSystem, type EstimationSystemId } from '@/estimation/systems'
-import { RequestEstimateDetails, useLinkedRequest } from '@/components/estimation/RequestEstimateBanner'
-import { estimateEntryPath, requestEstimateHubPath, withRequestQuery } from '@/estimation/activeSystems'
-import { estimationHref, productAllowsEstimateSystem, readProjectProduct } from '@/products'
 
 type PodRow = {
   id: string
@@ -162,60 +159,36 @@ const METRIC_LABEL: Record<string, string> = {
   labourHoursPerPod: 'Labour hours / pod',
 }
 
-function aed(value: number | null | undefined) {
-  return value != null && Number.isFinite(value) ? `AED ${value.toLocaleString('en-AE', { maximumFractionDigits: 0 })}` : '—'
+function aed(value: number) {
+  return `AED ${value.toLocaleString('en-AE', { maximumFractionDigits: 0 })}`
 }
 
-function fieldValue(value: unknown) {
-  if (value == null || value === '') return ''
+function numberValue(value: unknown) {
   const parsed = Number(value)
-  return Number.isFinite(parsed) ? String(parsed) : ''
-}
-
-function parseField(value: string) {
-  const trimmed = value.trim()
-  if (!trimmed) return null
-  const parsed = Number(trimmed)
-  return Number.isFinite(parsed) ? parsed : null
+  return Number.isFinite(parsed) ? parsed : 0
 }
 
 export default function SystemEstimatePage({ systemId }: { systemId: EstimationSystemId }) {
   const { id } = useParams<{ id: string }>()
-  const [searchParams] = useSearchParams()
-  const requestQuery = searchParams.get('request')
   const { user } = useAuth()
   const { hasPermission } = useRBAC()
   const system = estimationSystem(systemId)
   const canEdit = hasPermission('estimate.edit')
   const [projectName, setProjectName] = useState<string | null>(null)
-  const [redirectTo, setRedirectTo] = useState<string | null>(null)
   const [inputs, setInputs] = useState<Record<string, unknown> | null>(null)
   const [result, setResult] = useState<EstimateResult | null>(null)
   const [savedAt, setSavedAt] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const requestId = useLinkedRequest()?.id ?? null
 
   useEffect(() => {
     if (!id) return
     let cancelled = false
-    setRedirectTo(null)
     authenticatedFetch(`projects/${id}`)
       .then((response) => (response.ok ? response.json() : null))
       .then((project) => {
-        if (cancelled) return
-        const product = project ? readProjectProduct(project) : null
-        if (product && !productAllowsEstimateSystem(product, systemId)) {
-          setRedirectTo(estimateEntryPath({
-            projectId: id,
-            product,
-            quoteId: requestQuery,
-          }))
-          return
-        }
-        setProjectName(typeof project?.name === 'string' && project.name ? project.name : 'Estimate')
+        if (!cancelled) setProjectName(typeof project?.name === 'string' && project.name ? project.name : 'Estimate')
       })
       .catch(() => {
         if (!cancelled) setProjectName('Estimate')
@@ -223,15 +196,13 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
     return () => {
       cancelled = true
     }
-  }, [id, requestQuery, systemId])
+  }, [id])
 
   useEffect(() => {
     if (!id) return
     let cancelled = false
     setInputs(null)
     setResult(null)
-    setSaved(false)
-    setSavedAt(null)
     setError(null)
     apiFetch(`/api/projects/p${id}/system-estimates/${systemId}`)
       .then(async (response) => {
@@ -240,7 +211,6 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
         if (cancelled) return
         setInputs(body.inputs ?? {})
         setResult(body.result ?? null)
-        setSaved(Boolean(body.saved))
         setSavedAt(body.saved ? body.updatedAt : null)
         setDirty(false)
       })
@@ -263,7 +233,7 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
         .then(async (response) => {
           const body = await response.json()
           if (!response.ok) throw new Error(body?.error || 'Could not calculate.')
-          setResult(body.result ?? null)
+          setResult(body.result)
         })
         .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not calculate.'))
     }, 220)
@@ -282,7 +252,7 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
     const next = pods.map((pod) => {
       if (pod.id !== podId) return pod
       if (key === 'name' || key === 'kind' || key === 'id') return { ...pod, [key]: value }
-      return { ...pod, [key]: parseField(value) ?? 0 }
+      return { ...pod, [key]: numberValue(value) }
     })
     patch('pods', next)
   }
@@ -300,8 +270,7 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
       const body = await response.json()
       if (!response.ok) throw new Error(body?.error || 'Could not save.')
       setInputs(body.inputs)
-      setResult(body.result ?? null)
-      setSaved(true)
+      setResult(body.result)
       setSavedAt(body.updatedAt)
       setDirty(false)
     } catch (err) {
@@ -319,13 +288,11 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
     )
   }
 
-  if (redirectTo) {
-    return <Navigate to={redirectTo} replace />
-  }
-
   if (!projectName || (!inputs && !error)) {
     return (
-      <EstimateStudioSkeleton />
+      <div className="h-screen w-screen flex items-center justify-center bg-[#f4f6fb]">
+        <EstimateStudioSkeleton />
+      </div>
     )
   }
 
@@ -336,19 +303,16 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
       <header className="sticky top-0 z-20 border-b border-black/5 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1400px] flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <Link
-              to={requestId ? requestEstimateHubPath(requestId) : estimationHref()}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-[var(--uq-ink)]"
-            >
+            <Link to={`/estimation/${system.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-[var(--uq-ink)]">
               <ArrowLeft className="h-3.5 w-3.5" />
-              {requestId ? 'Request' : system.title}
+              {system.title}
             </Link>
             <h1 className="truncate text-lg font-semibold">{projectName}</h1>
-            <p className="text-xs text-slate-500">{user?.name || 'UniQube'}</p>
+            <p className="text-xs text-slate-500">{user?.name || 'UniQube'} · {system.summary}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {system.id === 'lgs' && (
-              <Link to={withRequestQuery(`/projects/${id}/estimate`)} className="inline-flex items-center rounded border border-black/10 bg-white px-3 py-2 text-sm font-semibold">
+              <Link to={`/projects/${id}/estimate`} className="inline-flex items-center rounded-xl border border-black/10 bg-white px-3 py-2 text-sm font-semibold">
                 Open drawing estimate
               </Link>
             )}
@@ -356,26 +320,24 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
               type="button"
               onClick={save}
               disabled={!canEdit || saving || !dirty}
-              className="uq-btn inline-flex items-center gap-2 rounded px-4 py-2 text-sm font-semibold disabled:opacity-50"
+              className="uq-btn inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
-              {saving ? 'Saving' : dirty ? 'Save estimate' : saved ? 'Saved' : 'Save estimate'}
+              {saving ? 'Saving' : dirty ? 'Save estimate' : savedAt ? 'Saved' : 'Save estimate'}
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto grid min-w-0 max-w-[1400px] grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <RequestEstimateDetails className="min-w-0 lg:col-span-2" />
-        <section className="rounded border border-[var(--uq-line)] bg-white p-4">
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--uq-muted)]">Step 1</p>
-          <h2 className="text-base font-semibold">Inputs</h2>
-          <p className="mt-1 text-sm text-[var(--uq-muted)]">
+      <main className="mx-auto grid max-w-[1400px] gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <section className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
+          <h2 className="text-sm font-semibold">Inputs</h2>
+          <p className="mt-1 text-xs text-slate-500">
             {system.id === 'lgs'
               ? 'Factory programme and a preliminary framing allowance. The priced drawing estimate stays in the LGS studio.'
-              : 'Only known drawing figures are filled in. Enter the remaining quantities and rates before a total can be shown. Saving stores this draft.'}
+              : 'Change a quantity or rate and the bill updates. Saving stores the server total.'}
           </p>
-          {error && <p className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          {error && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
           {system.id === 'pods' && (
             <div className="mt-4 space-y-3">
@@ -392,36 +354,36 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
                     }))
                     setDirty(true)
                   }}
-                  className="inline-flex items-center rounded border border-black/10 px-3 py-2 text-sm font-semibold"
+                  className="inline-flex items-center rounded-xl border border-black/10 px-3 py-2 text-sm font-semibold"
                 >
                   Load Palm Grove schedule
                 </button>
               )}
               {pods.map((pod) => (
-                <div key={pod.id} className="rounded border border-black/5 bg-[#f8f8fb] p-3">
+                <div key={pod.id} className="rounded-xl border border-black/5 bg-[#f8f8fb] p-3">
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <label className="col-span-2 text-xs font-medium text-slate-600 sm:col-span-2">
                       Name
-                      <input value={pod.name} onChange={(event) => patchPod(pod.id, 'name', event.target.value)} className="mt-1 w-full rounded border border-black/10 px-2 py-2 text-sm" />
+                      <input value={pod.name} onChange={(event) => patchPod(pod.id, 'name', event.target.value)} className="mt-1 w-full rounded-lg border border-black/10 px-2 py-2 text-sm" />
                     </label>
                     <label className="text-xs font-medium text-slate-600">
                       Kind
-                      <select value={pod.kind} onChange={(event) => patchPod(pod.id, 'kind', event.target.value)} className="mt-1 w-full rounded border border-black/10 px-2 py-2 text-sm">
+                      <select value={pod.kind} onChange={(event) => patchPod(pod.id, 'kind', event.target.value)} className="mt-1 w-full rounded-lg border border-black/10 px-2 py-2 text-sm">
                         <option value="bathroom">Bathroom</option>
                         <option value="kitchen">Kitchen</option>
                       </select>
                     </label>
                     <label className="text-xs font-medium text-slate-600">
                       Qty
-                      <input type="number" min={0} value={pod.qty} onChange={(event) => patchPod(pod.id, 'qty', event.target.value)} className="mt-1 w-full rounded border border-black/10 px-2 py-2 text-sm" />
+                      <input type="number" min={0} value={pod.qty} onChange={(event) => patchPod(pod.id, 'qty', event.target.value)} className="mt-1 w-full rounded-lg border border-black/10 px-2 py-2 text-sm" />
                     </label>
                     <label className="text-xs font-medium text-slate-600">
                       Length m
-                      <input type="number" min={0.8} step="0.1" value={pod.lengthM} onChange={(event) => patchPod(pod.id, 'lengthM', event.target.value)} className="mt-1 w-full rounded border border-black/10 px-2 py-2 text-sm" />
+                      <input type="number" min={0.8} step="0.1" value={pod.lengthM} onChange={(event) => patchPod(pod.id, 'lengthM', event.target.value)} className="mt-1 w-full rounded-lg border border-black/10 px-2 py-2 text-sm" />
                     </label>
                     <label className="text-xs font-medium text-slate-600">
                       Width m
-                      <input type="number" min={0.8} step="0.1" value={pod.widthM} onChange={(event) => patchPod(pod.id, 'widthM', event.target.value)} className="mt-1 w-full rounded border border-black/10 px-2 py-2 text-sm" />
+                      <input type="number" min={0.8} step="0.1" value={pod.widthM} onChange={(event) => patchPod(pod.id, 'widthM', event.target.value)} className="mt-1 w-full rounded-lg border border-black/10 px-2 py-2 text-sm" />
                     </label>
                   </div>
                   {canEdit && (
@@ -436,7 +398,7 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
                 <button
                   type="button"
                   onClick={() => patch('pods', [...pods, { id: `pod-${Date.now()}`, name: 'Bathroom pod', kind: 'bathroom', qty: 1, lengthM: 2.4, widthM: 1.8 }])}
-                  className="inline-flex items-center gap-2 rounded border border-black/10 px-3 py-2 text-sm font-semibold"
+                  className="inline-flex items-center gap-2 rounded-xl border border-black/10 px-3 py-2 text-sm font-semibold"
                 >
                   <Plus className="h-4 w-4" />
                   Add pod type
@@ -453,23 +415,20 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
                   type="number"
                   step={field.step ?? '1'}
                   disabled={!canEdit}
-                  value={fieldValue(inputs?.[field.key])}
-                  onChange={(event) => patch(field.key, parseField(event.target.value))}
-                  className="mt-1 w-full rounded border border-black/10 px-2 py-2 text-sm text-[var(--uq-ink)] disabled:bg-slate-50"
+                  value={numberValue(inputs?.[field.key])}
+                  onChange={(event) => patch(field.key, numberValue(event.target.value))}
+                  className="mt-1 w-full rounded-lg border border-black/10 px-2 py-2 text-sm text-[var(--uq-ink)] disabled:bg-slate-50"
                 />
               </label>
             ))}
           </div>
         </section>
 
-        <section className="rounded border border-[var(--uq-line)] bg-white p-4">
+        <section className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--uq-muted)]">Step 2</p>
-              <h2 className="text-base font-semibold">Results</h2>
-              <p className="text-sm text-[var(--uq-muted)]">
-                {savedAt ? `Saved ${new Date(savedAt).toLocaleString()}` : 'Unsaved draft'}
-              </p>
+              <h2 className="text-sm font-semibold">Estimate</h2>
+              <p className="text-xs text-slate-500">{savedAt ? `Last saved ${new Date(savedAt).toLocaleString()}` : 'Not saved yet'}</p>
             </div>
             <div className="text-right">
               <p className="text-xs text-slate-500">Sell total</p>
@@ -479,7 +438,7 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
 
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {metrics.map(([key, value]) => (
-              <div key={key} className="rounded bg-[#f8f8fb] px-3 py-2">
+              <div key={key} className="rounded-xl bg-[#f8f8fb] px-3 py-2">
                 <p className="text-[11px] text-slate-500">{METRIC_LABEL[key]}</p>
                 <p className="text-sm font-semibold">{typeof value === 'number' ? value.toLocaleString('en-AE') : value}</p>
               </div>
@@ -490,7 +449,7 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
             <div className="mt-4 space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Floor schedule</h3>
               {result.schedule.map((row) => (
-                <div key={row.floor} className="rounded bg-[#f8f8fb] px-3 py-2">
+                <div key={row.floor} className="rounded-xl bg-[#f8f8fb] px-3 py-2">
                   <p className="text-sm font-semibold">{row.floor} · ×{row.repeat}</p>
                   <p className="text-xs text-slate-500">{row.rooms}</p>
                 </div>
@@ -522,12 +481,6 @@ export default function SystemEstimatePage({ systemId }: { systemId: EstimationS
                 </tbody>
               </table>
             </div>
-          )}
-
-          {!result && (
-            <p className="mt-4 text-sm text-slate-500">
-              A selling price appears after the quantities and rates needed for this system are entered. UniQube does not invent missing figures.
-            </p>
           )}
 
           <div className="mt-4 overflow-x-auto">

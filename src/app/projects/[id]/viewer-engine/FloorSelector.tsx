@@ -336,10 +336,13 @@ export const FloorSelector: React.FC<FloorSelectorProps> = ({
       )}
 
       {isLoading && !isInitialized && (
-        <div className="floor-selector-loading" role="status" aria-busy="true" aria-label="Loading floor plans">
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-5/6" />
+        <div className="floor-selector-loading" role="status" aria-label="Loading floor plans">
+          <div className="mb-3 flex w-full flex-col gap-2 px-2">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-2/3" />
+          </div>
+          Loading floor plans...
         </div>
       )}
 
@@ -390,8 +393,12 @@ export const FloorSelector: React.FC<FloorSelectorProps> = ({
       )}
 
       {isLoading && isInitialized && (
-        <div className="floor-selector-loading-overlay" role="status" aria-busy="true" aria-label="Loading floor">
-          <Skeleton className="h-8 w-24" />
+        <div className="floor-selector-loading-overlay" role="status" aria-label="Updating floor">
+          <div className="flex w-full max-w-[160px] flex-col gap-2">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+            <Skeleton className="h-8 w-full" />
+          </div>
         </div>
       )}
 

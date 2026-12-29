@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 
-export const SETTINGS_STEPS = ['Needs input', 'Advanced'] as const
+export const SETTINGS_STEPS = ['Project', 'Building', 'Systems', 'Required inputs', 'Rates'] as const
 
 const STEP_FIELDS: string[][] = [
-  ['client', 'gfa', 'scale', 'assumed'],
-  ['name', 'type', 'location', 'currency', 'unit', 'validity', 'levels', 'systems', 'doorHeight', 'windowHeight', 'plinth', 'soil', 'lineLoad', 'cooling', 'margin', 'external', 'internal', 'advanced'],
+  ['name', 'type', 'client', 'location', 'currency', 'unit', 'validity'],
+  ['levels', 'gfa'],
+  ['systems'],
+  ['doorHeight', 'windowHeight', 'plinth', 'soil', 'lineLoad', 'cooling'],
+  ['margin', 'external', 'internal'],
 ]
 
 type Listener = (open: boolean, field: string | null) => void

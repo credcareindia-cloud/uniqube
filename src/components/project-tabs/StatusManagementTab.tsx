@@ -304,7 +304,9 @@ export function StatusManagementTab({
 
   if (loading) {
     return (
-      <CardGridSkeleton label="Loading statuses" />
+      <div className="bg-white rounded-lg border border-slate-200 p-6">
+        <CardGridSkeleton cards={4} label="Loading statuses" />
+      </div>
     )
   }
 
@@ -442,13 +444,7 @@ export function StatusManagementTab({
             setShowPanelDetail(false)
             setSelectedPanel(null)
           }}
-          panel={{
-            ...selectedPanel,
-            projectId,
-            status: selectedPanel.status as any,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          }}
+          panel={selectedPanel}
           onEdit={() => {
             console.log('Edit panel:', selectedPanel.id)
             console.log('Selected panel data:', selectedPanel)

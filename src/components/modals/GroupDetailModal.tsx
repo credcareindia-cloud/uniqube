@@ -185,8 +185,8 @@ export function GroupDetailModal({
 
           <div className="flex-1 overflow-auto">
             {loading ? (
-              <div className="flex items-center justify-center py-8">
-                <TableSkeleton columns={4} rows={5} label="Loading panels" />
+              <div className="py-4">
+                <TableSkeleton columns={4} rows={5} label="Loading group panels" />
               </div>
             ) : (
               <table className="w-full">

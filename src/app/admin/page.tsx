@@ -351,9 +351,7 @@ export default function AdminPage() {
               </div>
             )}
 
-            {loading && (
-              <UserListSkeleton />
-            )}
+            {loading && <UserListSkeleton />}
           </div>
         </CardContent>
       </Card>

@@ -1,6 +1,4 @@
-import { withBillRates } from './engineRates'
 import type { PriceSheetRow } from '../types'
-import { isUnpriced, rateAmount } from './rateCard'
 import {
   ELEMENT_RATE_SEEDS,
   RATE_SCHEDULE_DATE,
@@ -281,8 +279,8 @@ function catalogRow(
     fabCost: installing ? 0 : quote.labour,
     installCost: installing ? quote.labour : 0,
     currency: 'AED',
-    notes: `${MARKET_SOURCE}. Available default, not a reviewed current rate.`,
-    status: 'listed',
+    notes: `${MARKET_SOURCE}. Direct rate before markups.`,
+    status: 'verified',
     rateDate: RATE_SCHEDULE_DATE,
     rateSource: MARKET_SOURCE,
   }
@@ -303,7 +301,7 @@ export function isPlaceholderSheet(rows: PriceSheetRow[]): boolean {
 export function buildSeedPriceSheet(): PriceSheetRow[] {
   const library = ELEMENT_RATE_SEEDS.map((row) => ({
     ...row,
-    status: 'listed' as const,
+    status: 'verified' as const,
     rateDate: row.rateDate || RATE_SCHEDULE_DATE,
     rateSource: row.rateSource || RATE_SCHEDULE_SOURCE,
   }))
@@ -319,12 +317,12 @@ export function buildSeedPriceSheet(): PriceSheetRow[] {
       }
     }
   }
-  return withBillRates([...library, ...catalog])
+  return [...library, ...catalog]
 }
 
 export function filledPriceSheet(rows?: PriceSheetRow[] | null): PriceSheetRow[] {
   if (!rows?.length || isPlaceholderSheet(rows)) return buildSeedPriceSheet()
-  return withBillRates(withElementRates(rows))
+  return withElementRates(rows)
 }
 
 export function loadPriceSheet(): PriceSheetRow[] {
@@ -346,11 +344,7 @@ export async function hydratePriceSheet(): Promise<PriceSheetRow[] | null> {
     const remote = await apiJson<PriceSheetRow[] | null>('/api/price-sheet')
     if (Array.isArray(remote) && remote.length && !isPlaceholderSheet(remote)) {
       localStorage.removeItem(STORAGE_KEY)
-      const rows = withRateStatus(withBillRates(withElementRates(remote)))
-      // Rates added since the library was saved: store them, so reports and AI agents see them too.
-      const have = new Set(remote.map((row) => row.id))
-      patchPriceSheet(rows.filter((row) => !have.has(row.id)))
-      return rows
+      return withRateStatus(withElementRates(remote))
     }
     const filled = buildSeedPriceSheet()
     await apiJson('/api/price-sheet', { method: 'PUT', body: JSON.stringify(filled) })
@@ -369,7 +363,7 @@ export async function hydratePriceSheet(): Promise<PriceSheetRow[] | null> {
     }
     await apiJson('/api/price-sheet', { method: 'PUT', body: JSON.stringify(parsed) })
     localStorage.removeItem(STORAGE_KEY)
-    return withRateStatus(withBillRates(withElementRates(parsed)))
+    return withRateStatus(withElementRates(parsed))
   } catch {
     return buildSeedPriceSheet()
   }
@@ -395,12 +389,10 @@ export function lookupUnitPrice(
   materialId: string,
   variantId: string,
 ): number | undefined {
-  const row = rows.find(
+  return rows.find(
     (r) =>
       r.componentId === componentId &&
       r.materialId === materialId &&
       r.variantId === variantId,
-  )
-  if (!row || isUnpriced(row)) return undefined
-  return rateAmount(row) ?? undefined
+  )?.unitPrice
 }

@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import './ViewerPage.css';
 import { FloorSelector } from './FloorSelector';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ViewerSkeleton } from '@/components/ui/Skeletons';
 import {
   ProjectBrowserPanel,
   ScheduleTable,
@@ -1026,22 +1026,40 @@ export default function ViewerPage() {
 
       {/* Modern Glassmorphism Loading Overlay */}
       {isLoading && (
-        <div className={`viewer-overlay ${quietLoad ? 'transparent' : ''}`} role="status" aria-busy="true" aria-label={loadingTitle}>
-          <div className="uq-viewer-skel">
-            <Skeleton className="uq-viewer-skel-stage" />
+        <div className={`viewer-overlay ${quietLoad ? 'transparent' : ''}`}>
+          <div className="loading-content">
+            <div className="loader-card">
+              <div className="loader-icon-container">
+                <ViewerSkeleton />
+              </div>
+
+              <h1 className="loader-title">{loadingTitle}</h1>
+              <p className="loader-subtitle">{loadingSubtitle}</p>
+
+              {!quietLoad && (
+                <>
+                  <p className="loader-status">{loadingStatus}</p>
+
+                  <div className="progress-track">
+                    <div
+                      className="progress-fill"
+                      style={{ width: `${loadingProgress}%` }}
+                    ></div>
+                  </div>
+
+                  <div className="progress-stats">
+                    <span className="progress-label">Progress</span>
+                    <span className="progress-value">{Math.round(loadingProgress)}%</span>
+                  </div>
+                </>
+              )}
+            </div>
+
             {!quietLoad && (
-              <div className="uq-viewer-skel-meta">
-                <p className="loader-status">{loadingStatus}</p>
-                <div className="progress-track">
-                  <div
-                    className="progress-fill"
-                    style={{ width: `${loadingProgress}%` }}
-                  ></div>
-                </div>
-                <div className="progress-stats">
-                  <span className="progress-label">Progress</span>
-                  <span className="progress-value">{Math.round(loadingProgress)}%</span>
-                </div>
+              <div className="loading-dots">
+                <div className="dot"></div>
+                <div className="dot"></div>
+                <div className="dot"></div>
               </div>
             )}
           </div>

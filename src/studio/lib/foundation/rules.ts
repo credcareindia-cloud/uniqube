@@ -80,21 +80,22 @@ export function sectionsFor(type: FoundationTypeId, band: StoreyBand): Record<st
 }
 
 export const FLAG_DEFS: Record<string, { severity: FlagSeverity; rule: string; action: string }> = {
-  'F-UNITS': { severity: 'warn', rule: 'PI-03', action: 'User confirms units' },
-  'F-SCALE': { severity: 'warn', rule: 'PI-04', action: 'User confirms scale or a known dimension' },
+  'F-UNITS': { severity: 'stop', rule: 'PI-03', action: 'User confirms units' },
+  'F-SCALE': { severity: 'stop', rule: 'PI-04', action: 'User confirms scale or a known dimension' },
   'F-LOWCONF': { severity: 'warn', rule: 'Module 1', action: 'Engineer checks walls on overlay' },
-  'F-SPAN': { severity: 'warn', rule: 'FD-02', action: 'Engineer adds beam or sets support' },
+  'F-SPAN': { severity: 'stop', rule: 'FD-02', action: 'Engineer adds beam or sets support' },
   'F-NO-STACK': { severity: 'warn', rule: 'FD-04, PI-08', action: 'Upload all levels or accept' },
   'F-CANT': { severity: 'warn', rule: 'SA-02', action: 'Engineer review' },
   'F-VOID': { severity: 'warn', rule: 'SA-03', action: 'Engineer review' },
   'F-SUNKEN': { severity: 'warn', rule: 'SA-04', action: 'Engineer review' },
-  'F-TRANSFER': { severity: 'warn', rule: 'WC-05', action: 'Engineer adds transfer or changes layout' },
+  'F-TRANSFER': { severity: 'stop', rule: 'WC-05', action: 'Engineer adds transfer or changes layout' },
   'F-LATERAL': { severity: 'warn', rule: 'WC-04', action: 'Engineer review' },
   'F-INPUT': { severity: 'stop', rule: 'FT-03', action: 'Estimator enters value' },
   'F-TYPE3': { severity: 'stop', rule: 'FT-02', action: 'Choose Type 1 or 2' },
   'F-BEARING': { severity: 'warn', rule: 'T3-R3', action: 'Widen beam base or use Type 1' },
   'F-RATIO': { severity: 'warn', rule: 'VC-01', action: 'Check geometry reading' },
   'F-NOWALLS': { severity: 'stop', rule: 'PI-05', action: 'Check the plan sheet and scale, or trace walls by hand' },
+  'F-GATE': { severity: 'warn', rule: 'RG-03', action: 'Engineer approves the review gate' },
 }
 
 export const DEFAULT_REBAR_SCHEDULE = RULES_FILE.default_rebar_schedule

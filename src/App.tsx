@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { RBACProvider } from '@/contexts/RBACContext'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
@@ -10,7 +10,6 @@ import LoginPage from '@/app/auth/login/page'
 import SignupPage from '@/app/auth/signup/page'
 import ProjectsPage from '@/app/projects/page'
 import ProjectEstimatePage from '@/app/projects/[id]/estimate/page'
-import OfferingEstimatePage from '@/app/projects/[id]/estimate/OfferingEstimatePage'
 import SystemEstimatePage from '@/app/projects/[id]/estimate/SystemEstimatePage'
 import ProjectDetailPage from '@/app/projects/[id]/page'
 import ModelDetailPage from '@/app/models/[id]/page'
@@ -22,15 +21,13 @@ import QuotePage from '@/app/site/QuotePage'
 import RequestsPage from '@/app/requests/page'
 import SettingsPage from '@/app/settings/page'
 import EstimationPickerPage from '@/app/estimation/page'
+import AnalyticsPage from '@/app/analytics/page'
 import SystemEstimatesPage from '@/app/estimation/system/page'
-import RequestEstimatePage from '@/app/estimation/requests/RequestEstimatePage'
 import ConnectAuthorizePage from '@/app/connect/authorize/page'
 import './App.css'
 
-function LgsFactoryRedirect() {
-  const { id } = useParams()
-  return <Navigate to={`/projects/${id}/estimate/factory`} replace />
-}
+// Carries the 3D factory, so it only loads when opened.
+const ProductionPage = lazy(() => import('@/app/production/page'))
 
 function withLayout(page: ReactNode) {
   return (
@@ -53,10 +50,6 @@ function App() {
             <Route path="/quote" element={<QuotePage />} />
             <Route path="/dashboard" element={<Navigate to="/projects" replace />} />
             <Route path="/requests" element={<Navigate to="/estimation/requests" replace />} />
-            <Route
-              path="/estimation/requests/:quoteId"
-              element={withLayout(<PermissionGate permission="estimate.view"><RequestEstimatePage /></PermissionGate>)}
-            />
             <Route path="/estimation/requests" element={withLayout(<PermissionGate permission="estimate.view"><RequestsPage /></PermissionGate>)} />
             <Route path="/estimation/final" element={<Navigate to="/estimation" replace />} />
             <Route path="/estimation/rough" element={<Navigate to="/estimation" replace />} />
@@ -64,6 +57,8 @@ function App() {
             <Route path="/estimation/:system" element={withLayout(<PermissionGate permission="estimate.view"><SystemEstimatesPage /></PermissionGate>)} />
             <Route path="/modeling/*" element={<Navigate to="/estimation" replace />} />
             <Route path="/connect/authorize" element={<ProtectedRoute><ConnectAuthorizePage /></ProtectedRoute>} />
+            <Route path="/production" element={withLayout(<PermissionGate permission="production"><Suspense fallback={<p className="p-6 text-sm text-[var(--uq-muted)]" role="status">Loading the factory…</p>}><ProductionPage /></Suspense></PermissionGate>)} />
+            <Route path="/analytics" element={withLayout(<PermissionGate permission="projects.view"><AnalyticsPage /></PermissionGate>)} />
             <Route path="/projects" element={withLayout(<PermissionGate permission="projects.view"><ProjectsPage /></PermissionGate>)} />
             <Route path="/projects/:id" element={withLayout(<PermissionGate permission="projects.view"><ProjectDetailPage /></PermissionGate>)} />
             <Route
@@ -71,7 +66,7 @@ function App() {
               element={
                 <ProtectedRoute>
                   <PermissionGate permission="estimate.view">
-                    <LgsFactoryRedirect />
+                    <SystemEstimatePage systemId="lgs" />
                   </PermissionGate>
                 </ProtectedRoute>
               }
@@ -105,14 +100,6 @@ function App() {
                   </PermissionGate>
                 </ProtectedRoute>
               }
-            />
-            <Route
-              path="/projects/:id/estimate/offering"
-              element={withLayout(
-                <PermissionGate permission="estimate.view">
-                  <OfferingEstimatePage />
-                </PermissionGate>,
-              )}
             />
             <Route
               path="/projects/:id/estimate/*"

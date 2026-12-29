@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Download, FileText } from 'lucide-react'
+import { X, Download, FileText, AlertTriangle } from 'lucide-react'
 import { QrSkeleton } from '@/components/ui/Skeletons'
 import QRCode from 'qrcode'
 import { getApiUrl } from '@/config/api'
@@ -22,6 +22,7 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
   const [qrUrl, setQrUrl] = useState<string | null>(null)
   
   const [includeName, setIncludeName] = useState(true)
+  const [includeLogo, setIncludeLogo] = useState(true)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -117,24 +118,67 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
       const qrY = (stickerHeight - qrSize) / 2
       ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize)
 
+      // LOGO RENDERING
+      let logoY = 20
+      let logoHeight = 0
+
+      try {
+        const logo = new Image()
+        logo.crossOrigin = 'anonymous'
+
+        await new Promise<void>((resolve, reject) => {
+          logo.onload = () => resolve()
+          logo.onerror = () => reject(new Error('Failed to load logo'))
+          logo.src = '/Uniqube_QR_logo.jpg'
+        })
+
+        const rightAreaX = qrX + qrSize + 40
+        const rightAreaWidth = stickerWidth - rightAreaX - 30
+        const maxLogoHeight = 200
+
+        let logoWidth = logo.width
+        logoHeight = logo.height
+
+        const scaleWidth = rightAreaWidth / logoWidth
+        const scaleHeight = maxLogoHeight / logoHeight
+        const scale = Math.min(scaleWidth, scaleHeight, 1)
+
+        logoWidth = logoWidth * scale
+        logoHeight = logoHeight * scale
+
+        const logoX = stickerWidth - logoWidth - 30
+        logoY = 20
+
+        if (includeLogo) {
+          ctx.drawImage(logo, logoX, logoY, logoWidth, logoHeight)
+        }
+      } catch (err) {
+        console.warn('Could not load logo for layout calculation', err)
+      }
 
       if (includeName && panelName) {
-        // Dinesh: put every panel name right next to the QR code (left-aligned), in the
-        // lower area beside the QR, below the pre-printed logo.
-        const gapFromQR = 25
-        const rightEdgePadding = 40
+        const minPaddingFromQR = 20
+        const preferredPaddingFromEdge = 100
+        const minPaddingFromEdge = 50
 
-        const textAreaStartX = qrX + qrSize + gapFromQR
+        const textAreaStartX = qrX + qrSize + minPaddingFromQR
 
         ctx.fillStyle = '#000000'
-        ctx.textAlign = 'left'
+        ctx.textAlign = 'right'
         ctx.textBaseline = 'middle'
 
         let fontSize = 72
         ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`
 
-        const textAreaEndX = stickerWidth - rightEdgePadding
-        const textAreaWidth = textAreaEndX - textAreaStartX
+        let textAreaEndX = stickerWidth - preferredPaddingFromEdge
+        let textAreaWidth = textAreaEndX - textAreaStartX
+
+        let textWidth = ctx.measureText(panelName).width
+
+        if (textWidth > textAreaWidth) {
+          textAreaEndX = stickerWidth - minPaddingFromEdge
+          textAreaWidth = textAreaEndX - textAreaStartX
+        }
 
         let lines = [panelName]
         let isMultiLine = false
@@ -195,11 +239,10 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
           })
         }
 
-        // The physical sticker has the UniQube logo pre-printed in the upper-right,
-        // so keep that area clear and place the name in the original bottom-right zone
-        // (below where the 200px-tall logo used to be drawn at y = 20), aligned with
-        // the marked spot beside the bottom of the QR code.
-        const verticalCenter = 373
+        const logoBottom = logoY + logoHeight + 10
+        const stickerBottom = stickerHeight - 10
+        const availableVerticalSpace = stickerBottom - logoBottom
+        const verticalCenter = logoBottom + (availableVerticalSpace / 2)
 
         const lineHeight = fontSize * 1.1
 
@@ -207,11 +250,30 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
           const line1Y = verticalCenter - (lineHeight / 2) + (fontSize * 0.1)
           const line2Y = verticalCenter + (lineHeight / 2) + (fontSize * 0.1)
 
-          ctx.fillText(lines[0], textAreaStartX, line1Y, textAreaWidth)
-          ctx.fillText(lines[1], textAreaStartX, line2Y, textAreaWidth)
+          const textX = textAreaEndX
+
+          const width1 = ctx.measureText(lines[0]).width
+          const width2 = ctx.measureText(lines[1]).width
+
+          if (width1 < width2) {
+            const bottomLineStart = textX - width2
+            const bottomLineCenter = bottomLineStart + (width2 / 2)
+
+            const topLineStart = bottomLineCenter - (width1 / 2)
+
+            ctx.textAlign = 'left'
+            ctx.fillText(lines[0], topLineStart, line1Y)
+
+            ctx.textAlign = 'right'
+            ctx.fillText(lines[1], textX, line2Y)
+          } else {
+            ctx.fillText(lines[0], textX, line1Y, textAreaWidth)
+            ctx.fillText(lines[1], textX, line2Y, textAreaWidth)
+          }
         } else {
           const textY = verticalCenter + (fontSize * 0.1)
-          ctx.fillText(panelName, textAreaStartX, textY, textAreaWidth)
+          const textX = textAreaEndX
+          ctx.fillText(panelName, textX, textY, textAreaWidth)
         }
       }
 
@@ -264,24 +326,67 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
       const qrY = (stickerHeight - qrSize) / 2
       ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize)
 
+      // LOGO RENDERING
+      let logoY = 20
+      let logoHeight = 0
+
+      try {
+        const logo = new Image()
+        logo.crossOrigin = 'anonymous'
+
+        await new Promise<void>((resolve, reject) => {
+          logo.onload = () => resolve()
+          logo.onerror = () => reject(new Error('Failed to load logo'))
+          logo.src = '/Uniqube_QR_logo.jpg'
+        })
+
+        const rightAreaX = qrX + qrSize + 40
+        const rightAreaWidth = stickerWidth - rightAreaX - 30
+        const maxLogoHeight = 200
+
+        let logoWidth = logo.width
+        logoHeight = logo.height
+
+        const scaleWidth = rightAreaWidth / logoWidth
+        const scaleHeight = maxLogoHeight / logoHeight
+        const scale = Math.min(scaleWidth, scaleHeight, 1)
+
+        logoWidth = logoWidth * scale
+        logoHeight = logoHeight * scale
+
+        const logoX = stickerWidth - logoWidth - 30
+        logoY = 20
+
+        if (includeLogo) {
+          ctx.drawImage(logo, logoX, logoY, logoWidth, logoHeight)
+        }
+      } catch (err) {
+        console.warn('Could not load logo for layout calculation', err)
+      }
 
       if (includeName && panelName) {
-        // Dinesh: put every panel name right next to the QR code (left-aligned), in the
-        // lower area beside the QR, below the pre-printed logo.
-        const gapFromQR = 25
-        const rightEdgePadding = 40
+        const minPaddingFromQR = 20
+        const preferredPaddingFromEdge = 100
+        const minPaddingFromEdge = 50
 
-        const textAreaStartX = qrX + qrSize + gapFromQR
+        const textAreaStartX = qrX + qrSize + minPaddingFromQR
 
         ctx.fillStyle = '#000000'
-        ctx.textAlign = 'left'
+        ctx.textAlign = 'right'
         ctx.textBaseline = 'middle'
 
         let fontSize = 72
         ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`
 
-        const textAreaEndX = stickerWidth - rightEdgePadding
-        const textAreaWidth = textAreaEndX - textAreaStartX
+        let textAreaEndX = stickerWidth - preferredPaddingFromEdge
+        let textAreaWidth = textAreaEndX - textAreaStartX
+
+        let textWidth = ctx.measureText(panelName).width
+
+        if (textWidth > textAreaWidth) {
+          textAreaEndX = stickerWidth - minPaddingFromEdge
+          textAreaWidth = textAreaEndX - textAreaStartX
+        }
 
         let lines = [panelName]
         let isMultiLine = false
@@ -341,11 +446,10 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
           })
         }
 
-        // The physical sticker has the UniQube logo pre-printed in the upper-right,
-        // so keep that area clear and place the name in the original bottom-right zone
-        // (below where the 200px-tall logo used to be drawn at y = 20), aligned with
-        // the marked spot beside the bottom of the QR code.
-        const verticalCenter = 373
+        const logoBottom = logoY + logoHeight + 10
+        const stickerBottom = stickerHeight - 10
+        const availableVerticalSpace = stickerBottom - logoBottom
+        const verticalCenter = logoBottom + (availableVerticalSpace / 2)
 
         const lineHeight = fontSize * 1.1
 
@@ -353,11 +457,29 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
           const line1Y = verticalCenter - (lineHeight / 2) + (fontSize * 0.1)
           const line2Y = verticalCenter + (lineHeight / 2) + (fontSize * 0.1)
 
-          ctx.fillText(lines[0], textAreaStartX, line1Y, textAreaWidth)
-          ctx.fillText(lines[1], textAreaStartX, line2Y, textAreaWidth)
+          const textX = textAreaEndX
+
+          const width1 = ctx.measureText(lines[0]).width
+          const width2 = ctx.measureText(lines[1]).width
+
+          if (width1 < width2) {
+            const bottomLineStart = textX - width2
+            const bottomLineCenter = bottomLineStart + (width2 / 2)
+            const topLineStart = bottomLineCenter - (width1 / 2)
+
+            ctx.textAlign = 'left'
+            ctx.fillText(lines[0], topLineStart, line1Y)
+
+            ctx.textAlign = 'right'
+            ctx.fillText(lines[1], textX, line2Y)
+          } else {
+            ctx.fillText(lines[0], textX, line1Y, textAreaWidth)
+            ctx.fillText(lines[1], textX, line2Y, textAreaWidth)
+          }
         } else {
           const textY = verticalCenter + (fontSize * 0.1)
-          ctx.fillText(panelName, textAreaStartX, textY, textAreaWidth)
+          const textX = textAreaEndX
+          ctx.fillText(panelName, textX, textY, textAreaWidth)
         }
       }
 
@@ -437,11 +559,13 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
           {isLoading && (
             <div className="flex flex-col items-center justify-center min-h-[300px]">
               <QrSkeleton />
+              <p className="mt-4 text-slate-500">Generating QR code...</p>
             </div>
           )}
 
           {error && (
             <div className="flex flex-col items-center justify-center min-h-[300px] text-red-500">
+              <AlertTriangle className="mb-3 h-12 w-12" />
               <p className="text-base font-semibold">
                 {!panelId ? 'No Element Selected' : 'Failed to generate QR code'}
               </p>
@@ -464,7 +588,7 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 mb-6">
+              <div className="flex items-center gap-2 mb-3">
                 <input
                   type="checkbox"
                   id="print-with-name"
@@ -474,6 +598,19 @@ export function QRModal({ isOpen, onClose, panelId, panelName, projectId }: QRMo
                 />
                 <label htmlFor="print-with-name" className="text-sm text-slate-600 cursor-pointer select-none">
                   Include panel name on QR code
+                </label>
+              </div>
+
+              <div className="flex items-center gap-2 mb-6">
+                <input
+                  type="checkbox"
+                  id="print-with-logo"
+                  checked={includeLogo}
+                  onChange={(e) => setIncludeLogo(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-slate-600 cursor-pointer accent-slate-600"
+                />
+                <label htmlFor="print-with-logo" className="text-sm text-slate-600 cursor-pointer select-none">
+                  Include company logo on QR code
                 </label>
               </div>
 

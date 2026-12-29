@@ -7,7 +7,6 @@ export function FilePicker({
   required,
   title,
   hint,
-  maxBytes,
 }: {
   label: string
   name: string
@@ -15,7 +14,6 @@ export function FilePicker({
   required?: boolean
   title: string
   hint: string
-  maxBytes?: number
 }) {
   const id = useId()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -30,10 +28,6 @@ export function FilePicker({
     if (!input) return
     if (next && !allowed(next)) {
       setReject(hint)
-      return
-    }
-    if (next && maxBytes && next.size > maxBytes) {
-      setReject(`That file is larger than ${Math.round(maxBytes / (1024 * 1024))} MB.`)
       return
     }
     if (next) {
@@ -51,7 +45,7 @@ export function FilePicker({
     <div className="block text-sm font-medium">
       <span className="text-slate-900">{label}</span>
       <div
-        className={`relative mt-1 rounded border border-dashed px-4 py-3.5 transition ${
+        className={`relative mt-1 rounded-2xl border border-dashed px-4 py-3.5 transition ${
           over ? 'border-slate-900 bg-slate-50' : 'border-slate-300 bg-slate-50/60'
         }`}
         onDragOver={(event) => {
@@ -81,12 +75,6 @@ export function FilePicker({
               setReject(hint)
               return
             }
-            if (next && maxBytes && next.size > maxBytes) {
-              event.target.value = ''
-              setFile(null)
-              setReject(`That file is larger than ${Math.round(maxBytes / (1024 * 1024))} MB.`)
-              return
-            }
             setReject('')
             setFile(next)
           }}
@@ -109,20 +97,20 @@ export function FilePicker({
           </div>
         ) : (
           <label htmlFor={id} className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded bg-white text-slate-700 ring-1 ring-slate-200">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-slate-700 shadow-sm ring-1 ring-slate-200">
               <UploadMark />
             </span>
             <span className="min-w-0 flex-1 basis-40">
               <span className="block text-sm font-medium text-slate-900">{title}</span>
               <span className="block text-xs font-normal text-slate-500">{hint}</span>
             </span>
-            <span className="ml-auto shrink-0 rounded bg-[#010127] px-3.5 py-2 text-xs font-semibold text-white">
+            <span className="ml-auto shrink-0 rounded-full bg-[#010127] px-3.5 py-2 text-xs font-semibold text-white">
               Choose file
             </span>
           </label>
         )}
       </div>
-      {reject && <p className="mt-1 text-xs font-normal text-red-600">{reject}</p>}
+      {reject && <p className="mt-1 text-xs font-normal text-red-600">That file type is not accepted. {reject}</p>}
     </div>
   )
 }
@@ -138,7 +126,7 @@ function UploadMark() {
 
 function FileMark() {
   return (
-    <span className="grid h-11 w-11 shrink-0 place-items-center rounded bg-white text-slate-700 ring-1 ring-slate-200">
+    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-slate-700 shadow-sm ring-1 ring-slate-200">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path d="M7 3.5h7.2L19 8.2V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 20V5A1.5 1.5 0 0 1 7.5 3.5H7Z" stroke="currentColor" strokeWidth="1.6" />
         <path d="M14 3.8V8h4.2" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />

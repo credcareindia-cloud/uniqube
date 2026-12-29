@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { Menu, X } from 'lucide-react'
+import React, { useEffect, useRef } from 'react'
 import { Sidebar } from './Sidebar'
 import { WorkspaceHeader } from './WorkspaceHeader'
 import { useAuth } from '@/contexts/AuthContext'
@@ -21,16 +20,11 @@ export function AppLayout({ children }: AppLayoutProps) {
   const shownNotificationIds = useRef<Set<string>>(new Set())
   const navigate = useNavigate()
   const location = useLocation()
-  const [navOpen, setNavOpen] = useState(false)
-
-  useEffect(() => {
-    setNavOpen(false)
-  }, [location.pathname, location.search])
   const isViewer = /\/projects\/[^/]+\/viewer-engine/.test(location.pathname)
+  const isProduction = location.pathname.startsWith('/production')
   const hideChrome =
     isViewer ||
-    location.pathname.startsWith('/requests') ||
-    location.pathname.startsWith('/estimation/requests/') ||
+    isProduction ||
     /\/projects\/[^/]+\/estimate/.test(location.pathname)
   const sessionSeenRef = useRef<Set<string>>(
     new Set<string>(
@@ -95,10 +89,6 @@ export function AppLayout({ children }: AppLayoutProps) {
   }, [notifications, navigate, markAsRead, user?.role, user?.id])
 
   useEffect(() => {
-    setNavOpen(false)
-  }, [location.pathname, location.search])
-
-  useEffect(() => {
     const id = window.setTimeout(() => {
       window.dispatchEvent(new Event('resize'))
     }, isViewer ? 80 : 480)
@@ -112,9 +102,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   }, [isViewer])
 
   if (loading) {
-    return (
-      <WorkspaceSkeleton />
-    )
+    return <WorkspaceSkeleton />
   }
 
   if (!user) {
@@ -122,39 +110,12 @@ export function AppLayout({ children }: AppLayoutProps) {
   }
 
   return (
-    <div className={cn('uq-app-shell fixed inset-0 overflow-hidden flex flex-col lg:flex-row', isViewer && 'uq-shell-3d')}>
-      {!isViewer && (
-        <div className="uq-mobile-bar">
-          <button
-            type="button"
-            aria-expanded={navOpen}
-            aria-controls="uq-primary-nav"
-            onClick={() => setNavOpen((open) => !open)}
-          >
-            {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            Menu
-          </button>
-          <div className="uq-sidebar-logo-frame uq-mobile-logo-frame">
-            <img src="/UniQube_Logo.png" alt="UniQube" className="uq-sidebar-logo" />
-          </div>
-        </div>
-      )}
-      {navOpen && !isViewer && (
-        <button
-          type="button"
-          className="uq-nav-backdrop"
-          aria-label="Close navigation"
-          onClick={() => setNavOpen(false)}
-        />
-      )}
-      <aside
-        id="uq-primary-nav"
-        className={cn('uq-shell-aside', isViewer && 'uq-shell-aside-off', navOpen && 'is-open')}
-      >
+    <div className={cn('uq-app-shell fixed inset-0 overflow-hidden flex', isViewer && 'uq-shell-3d', isProduction && 'uq-shell-monitor')}>
+      <aside className={cn('uq-shell-aside', isViewer && 'uq-shell-aside-off')}>
         <Sidebar />
       </aside>
 
-      <main className={cn('uq-shell-main flex-1 min-w-0 min-h-0 overflow-hidden', isViewer && 'uq-shell-main-expand')}>
+      <main className={cn('uq-shell-main flex-1 min-w-0 min-h-0 h-full overflow-hidden', isViewer && 'uq-shell-main-expand')}>
         <div className="uq-main-canvas">
           <div className={cn('uq-shell-chrome shrink-0 bg-white', hideChrome && 'uq-shell-chrome-off')}>
             <WorkspaceHeader />

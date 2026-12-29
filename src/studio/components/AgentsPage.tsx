@@ -78,34 +78,51 @@ export function AgentsPage({ projectId, focus }: { projectId: string; focus?: 'f
             <>
               <div className="agents-view">
                 <button type="button" className={clsx(view === 'engine' && 'is-on')} onClick={() => setView('engine')}>
-                  Quantities
+                  Engine
                 </button>
                 <button type="button" className={clsx(view === 'rules' && 'is-on')} onClick={() => setView('rules')}>
-                  How it is worked out
+                  Rules
                 </button>
+                <span>
+                  {agent === 'foundation'
+                    ? view === 'engine'
+                      ? 'Deterministic wall, framing and foundation logic (spec v0.1)'
+                      : `${ENGINE_RULES.length} foundation rules · spec v0.1`
+                    : agent === 'structure'
+                      ? view === 'engine'
+                        ? 'Deterministic LGS superstructure logic on the foundation walls and zones (spec v1.0)'
+                        : `${SUPER_RULES.length} superstructure rules · spec v1.0`
+                      : agent === 'architecture'
+                        ? view === 'engine'
+                          ? 'Walls, openings, floors and facade from the approved plan'
+                          : `${ARCH_RULES.length} architecture rules`
+                        : view === 'engine'
+                          ? 'Electrical, mechanical and plumbing quantities'
+                          : `${MEP_RULES.length} MEP rules`}
+                </span>
               </div>
               {agent === 'foundation' ? (
                 view === 'engine' ? (
                   <FoundationEnginePanel projectId={projectId} />
                 ) : (
-                  <RulesView title="Sub structure rules" subtitle="The rules behind the foundation quantities" rules={ENGINE_RULES} />
+                  <RulesView title="Sub structure rules" subtitle="Load-bearing wall and foundation logic v0.1" rules={ENGINE_RULES} />
                 )
               ) : agent === 'structure' ? (
                 view === 'engine' ? (
                   <SuperstructurePanel projectId={projectId} />
                 ) : (
-                  <RulesView title="Super structure rules" subtitle="The rules behind the steel quantities" rules={SUPER_RULES} />
+                  <RulesView title="Super structure rules" subtitle="LGS superstructure logic v1.0" rules={SUPER_RULES} />
                 )
               ) : agent === 'architecture' ? (
                 view === 'engine' ? (
                   <ArchitecturePanel projectId={projectId} />
                 ) : (
-                  <RulesView title="Architecture rules" subtitle="The rules behind the wall, ceiling, roof and finish quantities" rules={ARCH_RULES} />
+                  <RulesView title="Architecture rules" subtitle="Walls, openings, floors and facade" rules={ARCH_RULES} />
                 )
               ) : view === 'engine' ? (
                 <MepPanel projectId={projectId} />
               ) : (
-                <RulesView title="MEP rules" subtitle="The rules behind the electrical, air conditioning and plumbing quantities" rules={MEP_RULES} />
+                <RulesView title="MEP rules" subtitle="Electrical, mechanical and plumbing" rules={MEP_RULES} />
               )}
             </>
           ) : (

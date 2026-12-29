@@ -33,7 +33,7 @@ type Tip = {
 
 function roomName(room: ArchRoom) {
   const label = room.label?.trim()
-  if (!label || label === 'UNLABELLED') return ''
+  if (!label || label === 'UNLABELLED') return room.category
   return label
 }
 
@@ -44,7 +44,7 @@ function openingLabel(opening: ArchOpening) {
     if (opening.widthMm >= 1200) return 'Window'
     return 'Narrow window'
   }
-  return 'Open way, no door'
+  return 'Unmarked opening'
 }
 
 export function ArchitecturePlan({
@@ -78,7 +78,7 @@ export function ArchitecturePlan({
     }
   }, [source])
 
-  if (!box) return <p className="doc-page__note">The floor plan has no rooms or walls to draw.</p>
+  if (!box) return <p className="doc-page__note">The sub structure plan has no rooms or walls to draw.</p>
 
   const stroke = Math.max(40, box.width / 700)
   const layers: Array<{ id: Layer; label: string }> = [
@@ -144,8 +144,8 @@ export function ArchitecturePlan({
                 onMouseEnter={(event) =>
                   showTip(event, {
                     title: roomName(room),
-                    body: `${room.areaM2.toFixed(1)} m²`,
-                    note: room.category === 'wet' ? 'Wet room: moisture-resistant boards' : 'Dry room',
+                    body: `${room.category} · ${room.areaM2.toFixed(1)} m²`,
+                    note: room.category === 'wet' ? 'Wet room — waterproofing and moisture-resistant boards' : 'Occupied floor and ceiling take this area',
                     colour: room.category === 'wet' ? '#0e7490' : '#fdaa48',
                   })
                 }
@@ -193,7 +193,7 @@ export function ArchitecturePlan({
                     showTip(event, {
                       title: wall.external ? 'External wall' : 'Partition',
                       body: `${(wall.lengthMm / 1000).toFixed(2)} m · ${wall.thickness} mm · ${wall.openings.length} opening${wall.openings.length === 1 ? '' : 's'}`,
-                      note: wall.external ? 'Cement board, vapour barrier, 150 mm rockwool, two gypsum layers' : 'Gypsum on both faces, 150 mm rockwool',
+                      note: wall.external ? 'Cement board, vapour barrier, rockwool, two gypsum layers' : 'Gypsum both faces and rockwool in the cavity',
                       colour: wall.external ? '#010127' : '#64748b',
                     })
                   }
@@ -213,8 +213,8 @@ export function ArchitecturePlan({
                   active={picked === opening.id}
                   onEnter={(event) =>
                     showTip(event, {
-                      title: [opening.tag, openingLabel(opening)].filter(Boolean).join(' '),
-                      body: `${opening.widthMm} mm wide${opening.heightMm ?? (opening.type === 'door' ? doorHeightMm : opening.type === 'window' ? windowHeightMm : null) ? ` · ${opening.heightMm ?? (opening.type === 'door' ? doorHeightMm : windowHeightMm)} mm high` : ''}`,
+                      title: openingLabel(opening),
+                      body: `${opening.widthMm} mm wide${opening.type === 'door' && doorHeightMm ? ` · ${doorHeightMm} mm high` : ''}${opening.type === 'window' && windowHeightMm ? ` · ${windowHeightMm} mm high` : ''}`,
                       note: wall.external ? 'On the facade' : 'On a partition',
                       colour: OPENING_COLOUR[opening.type],
                     })

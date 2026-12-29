@@ -219,8 +219,8 @@ export function StatusDetailModal({
         {/* Content */}
         <div className="flex-1 overflow-y-auto">
           {loading ? (
-            <div className="flex items-center justify-center py-8">
-              <TableSkeleton columns={4} rows={5} label="Loading panels" />
+            <div className="py-4">
+              <TableSkeleton columns={4} rows={5} label="Loading status panels" />
             </div>
           ) : currentPanels.length > 0 ? (
             <table className="w-full">

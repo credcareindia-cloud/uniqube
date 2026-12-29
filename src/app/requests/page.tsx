@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Mail, Plus, Trash2, X } from 'lucide-react'
+import { Inbox, Mail, Plus, Trash2, X } from 'lucide-react'
 import { authenticatedFetch } from '@/utils/authenticatedFetch'
 import { getApiUrl } from '@/config/api'
 import { useRBAC } from '@/contexts/RBACContext'
 import { RequestListSkeleton } from '@/components/ui/Skeletons'
 import { FilePicker } from '@/components/FilePicker'
-import { estimateEntryPath, setRequestEstimateContext } from '@/estimation/activeSystems'
 import { PRODUCTS, productById } from '@/products'
 
 interface QuoteRequest {
@@ -15,7 +13,6 @@ interface QuoteRequest {
   email: string
   projectName: string
   note: string
-  product: string | null
   drawingName: string | null
   modelName: string | null
   hasDrawing: boolean
@@ -23,6 +20,7 @@ interface QuoteRequest {
   source: 'WEB' | 'MANUAL'
   status: 'NEW' | 'IN_REVIEW' | 'STARTED'
   projectId: number | null
+  product: string | null
   createdAt: string
 }
 
@@ -46,14 +44,13 @@ function initials(name?: string) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
 }
 
-function requestStamp(iso: string) {
+function shortDate(iso: string) {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return date.toLocaleDateString(undefined, { day: '2-digit', month: 'short' })
 }
 
 export default function RequestsPage() {
-  const navigate = useNavigate()
   const { hasPermission } = useRBAC()
   const canStart = hasPermission('estimate.edit')
   const canDelete = hasPermission('admin')
@@ -101,9 +98,7 @@ export default function RequestsPage() {
       const response = await authenticatedFetch(getApiUrl(`quotes/${id}/start`), { method: 'POST' })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message || data.error || 'Could not start the project')
-      setRequestEstimateContext(id)
-      const row = rows.find((item) => item.id === id)
-      navigate(estimateEntryPath({ projectId: data.projectId, product: row?.product, quoteId: id }))
+      await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start the project')
     } finally {
@@ -146,21 +141,26 @@ export default function RequestsPage() {
   }
 
   return (
-    <div className="uq-page space-y-4">
-      {canStart && tab === 'quotes' && (
-        <div className="flex justify-end">
+    <div className="w-full max-w-[1400px] mx-auto space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold text-[var(--uq-ink)] flex items-center gap-2">
+            <Inbox className="h-6 w-6" /> Requests
+          </h1>
+        </div>
+        {canStart && tab === 'quotes' && (
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="uq-btn inline-flex min-h-11 w-full items-center justify-center gap-2 px-4 py-2 text-sm font-semibold sm:w-auto"
+            className="uq-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold"
           >
             <Plus className="h-4 w-4" /> New request
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       <div
-        className="uq-tabs"
+        className="inline-flex rounded-xl bg-[var(--uq-offwhite)] p-1 border border-black/5"
         role="tablist"
         aria-label="Request type"
       >
@@ -177,37 +177,34 @@ export default function RequestsPage() {
       {loading ? (
         <RequestListSkeleton />
       ) : visible.length === 0 ? (
-        <div className="uq-empty">
-          <h3 className="text-lg font-semibold text-[var(--uq-ink)] mb-2">
+        <div className="text-center py-16 rounded-3xl bg-[var(--uq-offwhite)] border border-black/5">
+          <h3 className="text-lg font-semibold text-slate-900 mb-2">
             {tab === 'quotes' ? 'No quotes yet' : 'No newsletter signups yet'}
           </h3>
-          <p className="text-[var(--uq-muted)]">
+          <p className="text-slate-600">
             {tab === 'quotes'
               ? 'They appear here when someone asks for an estimate.'
               : 'They appear here when someone subscribes on the website.'}
           </p>
         </div>
       ) : tab === 'quotes' ? (
-        <div className="space-y-3">
+        <div className="rounded-3xl bg-[var(--uq-offwhite)] p-3 sm:p-4 space-y-3">
           {visible.map((row) => (
             <article
               key={row.id}
-              className="rounded border border-[var(--uq-line)] bg-white px-4 py-4 sm:px-5"
+              className="rounded-2xl border border-black/5 bg-[var(--uq-offwhite-card)] px-4 py-4 sm:px-5 hover:border-black/10 hover:shadow-sm transition-all"
             >
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-                <div className="h-12 w-12 rounded bg-[var(--uq-blue)] text-white flex items-center justify-center text-sm font-bold shrink-0">
+                <div className="h-12 w-12 rounded-xl bg-[var(--uq-blue)] text-white flex items-center justify-center text-sm font-bold shrink-0">
                   {initials(row.projectName)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <span className="text-[11px] font-semibold text-slate-400">{requestStamp(row.createdAt)}</span>
-                    <span className="text-[11px] font-semibold text-slate-400">#{row.id.slice(0, 8)}</span>
+                    <span className="text-[11px] font-semibold text-slate-400">{shortDate(row.createdAt)}</span>
                     <h3 className="text-base font-semibold text-[var(--uq-ink)] truncate">{row.projectName}</h3>
                     <span className={`uq-pill ${STATUS_PILL[row.status]}`}>{STATUS[row.status]}</span>
                     <span className="uq-pill bg-slate-100 text-slate-600">{row.source === 'WEB' ? 'Site' : 'Manual'}</span>
-                    <span className="uq-pill bg-slate-100 text-slate-600">
-                      {productById(row.product)?.title ?? 'Unclassified'}
-                    </span>
+                    <span className="uq-pill bg-slate-100 text-slate-600">{productById(row.product)?.title ?? 'Unclassified'}</span>
                   </div>
                   <p className="text-sm text-[var(--uq-muted)] truncate">
                     {row.name} · {row.email}
@@ -224,7 +221,7 @@ export default function RequestsPage() {
                     </button>
                   )}
                 </div>
-                <div className="flex w-full items-center gap-2 shrink-0 flex-wrap sm:w-auto">
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
                   {canDelete &&
                     (confirmId === row.id ? (
                       <>
@@ -232,7 +229,7 @@ export default function RequestsPage() {
                           type="button"
                           disabled={busyId === row.id}
                           onClick={() => remove(row.id)}
-                          className="inline-flex min-h-11 items-center gap-2 px-3 py-2 rounded text-sm font-semibold bg-red-600 text-white disabled:opacity-40"
+                          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold bg-red-600 text-white disabled:opacity-40"
                         >
                           {busyId === row.id ? 'Deleting…' : row.projectId ? 'Delete project' : 'Confirm'}
                         </button>
@@ -240,7 +237,7 @@ export default function RequestsPage() {
                           type="button"
                           disabled={busyId === row.id}
                           onClick={() => setConfirmId(null)}
-                          className="inline-flex min-h-11 items-center px-3 py-2 rounded text-sm font-semibold border border-black/10"
+                          className="inline-flex items-center px-3 py-2 rounded-xl text-sm font-semibold border border-black/10"
                         >
                           Cancel
                         </button>
@@ -249,26 +246,25 @@ export default function RequestsPage() {
                       <button
                         type="button"
                         onClick={() => setConfirmId(row.id)}
-                        className="inline-flex min-h-11 items-center gap-2 px-3 py-2 rounded text-sm font-semibold border border-black/10 text-slate-700 hover:border-red-200 hover:text-red-700"
+                        className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold border border-black/10 text-slate-700 hover:border-red-200 hover:text-red-700"
                       >
                         <Trash2 className="h-4 w-4" />
                         Delete
                       </button>
                     ))}
                   {row.projectId ? (
-                    <Link
-                      to={estimateEntryPath({ projectId: row.projectId, product: row.product, quoteId: row.id })}
-                      onClick={() => setRequestEstimateContext(row.id)}
-                      className="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded text-sm font-semibold border border-black/10 text-slate-700 hover:border-[var(--uq-blue)]/30 hover:text-[var(--uq-blue)]"
+                    <a
+                      href="/estimation"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border border-black/10 text-slate-700 hover:border-[var(--uq-blue)]/30 hover:text-[var(--uq-blue)]"
                     >
-                      Estimation
-                    </Link>
+                      Estimates
+                    </a>
                   ) : canStart ? (
                     <button
                       type="button"
                       disabled={busyId === row.id}
                       onClick={() => start(row.id)}
-                      className="uq-btn inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded text-sm font-semibold disabled:opacity-40"
+                      className="uq-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold disabled:opacity-40"
                     >
                       {busyId === row.id ? 'Starting…' : 'Start project'}
                     </button>
@@ -276,7 +272,7 @@ export default function RequestsPage() {
                 </div>
               </div>
               {detailId === row.id && (
-                <div className="mt-4 rounded border border-black/5 bg-white px-4 py-3 text-sm text-[var(--uq-ink)]">
+                <div className="mt-4 rounded-xl border border-black/5 bg-white px-4 py-3 text-sm text-[var(--uq-ink)]">
                   <p className="mb-2 text-[var(--uq-muted)]">
                     {row.name} ·{' '}
                     <a href={`mailto:${row.email}`} className="text-[var(--uq-blue)] hover:underline">
@@ -291,19 +287,19 @@ export default function RequestsPage() {
           ))}
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="rounded-3xl bg-[var(--uq-offwhite)] p-3 sm:p-4 space-y-3">
           {visible.map((row) => (
             <article
               key={row.id}
-              className="rounded border border-[var(--uq-line)] bg-white px-4 py-4 sm:px-5"
+              className="rounded-2xl border border-black/5 bg-[var(--uq-offwhite-card)] px-4 py-4 sm:px-5 hover:border-black/10 hover:shadow-sm transition-all"
             >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                <div className="h-12 w-12 rounded bg-orange-500/15 text-[var(--uq-ink)] flex items-center justify-center shrink-0">
+                <div className="h-12 w-12 rounded-xl bg-orange-500/15 text-[var(--uq-ink)] flex items-center justify-center shrink-0">
                   <Mail className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <span className="text-[11px] font-semibold text-slate-400">{requestStamp(row.createdAt)}</span>
+                    <span className="text-[11px] font-semibold text-slate-400">{shortDate(row.createdAt)}</span>
                     <h3 className="text-base font-semibold text-[var(--uq-ink)] truncate">{row.email}</h3>
                     <span className="uq-pill bg-slate-100 text-slate-600">Newsletter</span>
                   </div>
@@ -315,7 +311,7 @@ export default function RequestsPage() {
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
                   <a
                     href={`mailto:${row.email}`}
-                    className="inline-flex items-center gap-2 px-3 py-2 rounded text-sm font-semibold border border-black/10 text-slate-700 hover:border-[var(--uq-blue)]/30 hover:text-[var(--uq-blue)]"
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold border border-black/10 text-slate-700 hover:border-[var(--uq-blue)]/30 hover:text-[var(--uq-blue)]"
                   >
                     <Mail className="h-4 w-4" />
                     Email
@@ -327,7 +323,7 @@ export default function RequestsPage() {
                           type="button"
                           disabled={busyId === row.id}
                           onClick={() => remove(row.id)}
-                          className="inline-flex min-h-11 items-center gap-2 px-3 py-2 rounded text-sm font-semibold bg-red-600 text-white disabled:opacity-40"
+                          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold bg-red-600 text-white disabled:opacity-40"
                         >
                           {busyId === row.id ? 'Deleting…' : 'Confirm'}
                         </button>
@@ -335,7 +331,7 @@ export default function RequestsPage() {
                           type="button"
                           disabled={busyId === row.id}
                           onClick={() => setConfirmId(null)}
-                          className="inline-flex min-h-11 items-center px-3 py-2 rounded text-sm font-semibold border border-black/10"
+                          className="inline-flex items-center px-3 py-2 rounded-xl text-sm font-semibold border border-black/10"
                         >
                           Cancel
                         </button>
@@ -344,7 +340,7 @@ export default function RequestsPage() {
                       <button
                         type="button"
                         onClick={() => setConfirmId(row.id)}
-                        className="inline-flex min-h-11 items-center gap-2 px-3 py-2 rounded text-sm font-semibold border border-black/10 text-slate-700 hover:border-red-200 hover:text-red-700"
+                        className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold border border-black/10 text-slate-700 hover:border-red-200 hover:text-red-700"
                       >
                         <Trash2 className="h-4 w-4" />
                         Delete
@@ -358,21 +354,20 @@ export default function RequestsPage() {
       )}
 
       {open && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-end justify-center p-0 sm:items-center sm:p-4">
-          <form onSubmit={createManual} className="bg-white rounded-t sm:rounded w-full max-w-lg max-h-[92dvh] overflow-auto p-4 sm:p-6 space-y-3">
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <form onSubmit={createManual} className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-auto p-6 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">New request</h2>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="text-sm text-slate-600">Email is required. A text brief can be saved without a drawing. Measurement in the studio still needs a PDF later.</p>
-            <ManualField label="Name" name="name" required />
-            <ManualField label="Email (required)" name="email" type="email" required />
-            <ManualField label="Project name" name="projectName" required />
+            <ManualField label="Name" name="name" />
+            <ManualField label="Email" name="email" type="email" />
+            <ManualField label="Project name" name="projectName" />
             <label className="block text-sm font-medium">
-              Product <span className="text-red-600">*</span>
-              <select name="product" required className="mt-1 w-full rounded border border-slate-200 px-3 py-2">
+              Product
+              <select name="product" required className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2">
                 <option value="">Select a product</option>
                 {PRODUCTS.map((product) => (
                   <option key={product.id} value={product.id}>
@@ -382,19 +377,18 @@ export default function RequestsPage() {
               </select>
             </label>
             <label className="block text-sm font-medium">
-              Brief
-              <textarea name="note" rows={3} placeholder="Describe the request if there is no drawing yet" className="mt-1 w-full rounded border border-slate-200 px-3 py-2" />
+              Note
+              <textarea name="note" rows={3} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" />
             </label>
             <FilePicker
-              label="Drawing (optional)"
+              label="Drawing"
               name="drawing"
               accept=".pdf,.png,.jpg,.jpeg,.webp,.dwg,.dxf"
               title="Drop a drawing here"
-              hint="Optional. PDF, image, DWG, or DXF up to 50 MB"
-              maxBytes={50 * 1024 * 1024}
+              hint="PDF, image, DWG, or DXF"
             />
             <FilePicker label="IFC model" name="model" accept=".ifc" title="Drop an IFC model here" hint="Optional" />
-            <button type="submit" className="w-full rounded bg-[#010127] text-white py-2.5 font-semibold">
+            <button type="submit" className="w-full rounded-xl bg-[#010127] text-white py-2.5 font-semibold">
               Save request
             </button>
           </form>
@@ -421,22 +415,29 @@ function TabButton({
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className="uq-tab"
+      className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+        active
+          ? 'bg-white text-[var(--uq-ink)] shadow-sm border border-black/5'
+          : 'text-[var(--uq-muted)] hover:text-[var(--uq-ink)]'
+      }`}
     >
       {children}
-      <span className="uq-tab-count">
+      <span
+        className={`min-w-[1.4rem] rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+          active ? 'bg-[var(--uq-blue)] text-white' : 'bg-black/5 text-slate-500'
+        }`}
+      >
         {count}
       </span>
     </button>
   )
 }
 
-function ManualField({ label, name, type = 'text', required = false }: { label: string; name: string; type?: string; required?: boolean }) {
+function ManualField({ label, name, type = 'text' }: { label: string; name: string; type?: string }) {
   return (
     <label className="block text-sm font-medium">
       {label}
-      {required ? <span className="text-red-600"> *</span> : null}
-      <input name={name} type={type} required={required} className="mt-1 w-full rounded border border-slate-200 px-3 py-2" />
+      <input name={name} type={type} required className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" />
     </label>
   )
 }

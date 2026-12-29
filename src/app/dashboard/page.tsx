@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { api, type Project } from '@/services/api'
 import { cn } from '@/lib/utils'
+import { OverviewSkeleton } from '@/components/ui/Skeletons'
 
 type ProgressStep = {
   id: number
@@ -110,7 +111,7 @@ export default function Dashboard() {
       <p className="text-sm text-[var(--uq-muted)] mb-5">Project Dashboard</p>
 
       {loading ? (
-        <div className="text-sm text-[var(--uq-muted)]">Loading project metrics…</div>
+        <OverviewSkeleton />
       ) : (
         <>
           {/* KPI row */}

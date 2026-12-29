@@ -74,9 +74,7 @@ export default function ConnectAuthorizePage() {
             <p className="text-sm text-[var(--uq-muted)]">{error}</p>
           </div>
         ) : !info ? (
-          <div className="flex justify-center py-6">
-            <ConnectionSkeleton />
-          </div>
+          <ConnectionSkeleton />
         ) : info.expired ? (
           <div className="space-y-3">
             <h1 className="text-lg font-semibold text-[var(--uq-ink)]">This request has expired</h1>

@@ -12,9 +12,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   const location = useLocation();
 
   if (isLoading) {
-    return (
-      <WorkspaceSkeleton />
-    );
+    return <WorkspaceSkeleton />;
   }
 
   if (!isAuthenticated) {

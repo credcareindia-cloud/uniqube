@@ -80,7 +80,7 @@ const ICON_NAME_MAP: Record<string, string> = {
 
 export function getStatusIcon(iconName: string) {
   const lucideIconName = ICON_NAME_MAP[iconName.toLowerCase()] || iconName
-  return (LucideIcons as unknown as Record<string, LucideIcons.LucideIcon>)[lucideIconName] || LucideIcons.Circle
+  return (LucideIcons as Record<string, LucideIcons.LucideIcon>)[lucideIconName] || LucideIcons.Circle
 }
 
 export function PanelStatusOverview({

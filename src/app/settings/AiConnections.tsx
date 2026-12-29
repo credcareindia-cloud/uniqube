@@ -122,7 +122,7 @@ export default function AiConnections() {
         </div>
         <div className="space-y-1.5">
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--uq-muted)]">Server URL</p>
-          {mcpUrl ? <CopyField value={mcpUrl} label="server URL" /> : <div className="uq-skel h-10 w-full" />}
+          {mcpUrl ? <CopyField value={mcpUrl} label="server URL" /> : <div className="h-10 rounded-xl bg-slate-200 animate-pulse" />}
         </div>
       </section>
 
@@ -207,9 +207,9 @@ export default function AiConnections() {
       <section className="rounded-3xl bg-[var(--uq-offwhite)] border border-black/5 p-4 sm:p-6 space-y-3">
         <h3 className="font-semibold text-[var(--uq-ink)]">Your connections</h3>
         {connections === null ? (
-          <div className="space-y-2" role="status" aria-busy="true" aria-label="Loading connections">
+          <div className="space-y-2" aria-busy="true">
             {[0, 1].map((i) => (
-              <div key={i} className="uq-skel h-14 w-full" />
+              <div key={i} className="h-14 rounded-2xl bg-slate-200/70 animate-pulse" />
             ))}
           </div>
         ) : personal.length + apps.length === 0 ? (

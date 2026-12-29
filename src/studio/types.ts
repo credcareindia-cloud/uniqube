@@ -112,11 +112,9 @@ export type FloorSpec = {
 }
 
 /**
- * UNIQUBE commercial stack. Percentages are project inputs and stay provisional until reviewed.
- * studio-v1: contingency and design on direct cost, finance on that, customs on imported material,
- * overhead on the cost subtotal, then margin and commission as shares of the selling price (gross-up).
- * workbook-study: direct costs, overhead, margin gross-up, then finance/contingency, then design/commission.
- * The workbook order comes from an incomplete study; its percentages are not default policy.
+ * UNIQUBE commercial stack. Direct cost (material + fabrication + installation) is marked up in
+ * this order: overhead on cost, margin as a share of price, finance and contingency on that
+ * subtotal, then design charges, then commission.
  */
 export interface Commercials {
   currency: string
@@ -163,15 +161,6 @@ export interface Commercials {
   labourDayRate?: number
   /** ISO date the steel, site and logistics rates on this sheet were last reviewed. */
   ratesReviewedAt?: string
-  /** Which commercial order this estimate uses. Missing means studio-v1. */
-  buildUpMethod?: 'studio-v1' | 'workbook-study'
-  /** Version stamp of the commercial method and percentages. */
-  buildUpVersion?: string
-  /** ISO date a person reviewed the commercial percentages and method. */
-  commercialsReviewedAt?: string
-  commercialsReviewedBy?: string
-  /** Why these percentages were chosen. Empty means they are still provisional. */
-  assumptionNote?: string
 }
 
 /** A saved pricing snapshot (R0, R1 …) for comparison across revisions. */
@@ -225,48 +214,8 @@ export interface ProjectContext {
   commercials: Commercials
   /** Values entered once in Settings and read by every agent. */
   jobInputs?: JobInputs
-  /** Quantities from the engines, kept in step when an engine is saved. Pricing reads these. */
+  /** Quantities from the approved engines, kept in step when an engine is saved. Pricing reads these. */
   measured?: MeasuredQuantities | null
-  /** Work beyond the standard shell and core that this offer includes. */
-  billScope?: Partial<BillScope>
-  /** A value the engines use was changed since the last run. */
-  rerun?: boolean
-  /** Where each estimator value came from. Assumed usual figures stay marked assumed. */
-  inputSources?: Record<string, { kind: 'typed' | 'request' | 'project' | 'drawing' | 'measured' | 'assumed' | 'accepted'; label: string }>
-  /** Facts read from the drawings, kept distinct from typed or measured figures. */
-  drawingFacts?: import('./lib/estimatorPrefill').DrawingFacts | null
-  /** Which built-up figure the estimator chose when stated and measured areas differ. */
-  gfaChoice?: 'stated' | 'measured' | null
-  /** Estimator confirmation that drawing floor plans and the estimate scope agree, or that the estimate is limited. */
-  floorScope?: 'matched' | 'limited' | null
-}
-
-export interface BillScope {
-  /** Foundations and ground slab. */
-  sub: boolean
-  /** Render, paint, tiles, screed and waterproofing. */
-  finishes: boolean
-  /** Full electrical, air conditioning, plumbing and fire alarm supply and install. */
-  mep: boolean
-}
-
-/** One measured line of the bill. The rate is looked up by key when it is shown or priced. */
-export interface BillLine {
-  key: string
-  section: 'Sub structure' | 'Super structure' | 'Architecture' | 'MEP'
-  group: string
-  system: 'steel' | 'wall' | 'ceiling' | 'roof' | 'floor' | 'openings' | 'mep' | 'additional' | 'foundation'
-  scope: 'sub' | 'shell' | 'finish' | 'mep'
-  code: string
-  description: string
-  unit: string
-  net: number
-  /** Quantity to buy, waste included. */
-  qty: number
-  waste: number
-  rateKey: string | null
-  elementId: string | null
-  note: string
 }
 
 /** Engine quantities the pricing uses in place of kg/m² ratios. */
@@ -280,23 +229,12 @@ export interface MeasuredQuantities {
   anchors: number
   /** Super structure result timestamp the figures came from. */
   superRanAt: string
+  superApprovedBy: string | null
   /** Installation labour from the productivity model (dry cost sheet, in-scope lines), AED. */
   labourAed?: number | null
   labourGangDays?: number | null
   labourUnmatched?: number
   labourSavedAt?: string
-  /** Every line the four engines measured. */
-  bill?: BillLine[]
-  /** Outline of the building and its floors, for the built-up area when no floor area is typed. */
-  footprintM2?: number
-  storeys?: number
-  /** Written by the automatic run (autoRun.ts). */
-  rulesVersion?: string
-  settingsKey?: string
-  planDocs?: string[]
-  /** Settings values nobody typed, filled with a usual figure. */
-  assumed?: string[]
-  ranAt?: string
 }
 
 export interface JobInputs {
@@ -441,11 +379,9 @@ export interface PriceSheetRow {
   materialCost?: number
   fabCost?: number
   installCost?: number
-  labourCost?: number
-  procurementAllowance?: number
   /**
    * Where the rate stands. seed = keyword guess from the catalog (never quotable),
-   * listed = available default or supplier figure with no review, verified = checked by a person on rateDate.
+   * listed = UNIQUBE price list with no review date, verified = checked by a person on rateDate.
    * Missing means listed (rows saved before statuses existed).
    */
   status?: 'seed' | 'listed' | 'verified'
@@ -453,24 +389,6 @@ export interface PriceSheetRow {
   rateDate?: string
   /** Supplier, quote number or who checked it. */
   rateSource?: string
-  specification?: string
-  supplier?: string
-  /** ISO date the quote or price list stops being valid. */
-  validUntil?: string
-  qtyMin?: number
-  qtyMax?: number
-  taxBasis?: string
-  deliveryBasis?: string
-  scopeBasis?: string
-  /** True when unitPrice 0 means free of charge, not unpriced. */
-  zeroRated?: boolean
-  version?: number
-  history?: Array<{ version: number; at: string; unitPrice: number; status?: 'seed' | 'listed' | 'verified'; source?: string; note?: string }>
-  evidence?: string
-  fromUnit?: string
-  conversionFactor?: number
-  /** Estimator category. Missing rows are inferred from labels and cost split. */
-  costCategory?: 'materials' | 'fabrication-labour' | 'installation' | 'equipment' | 'logistics' | 'subcontract' | 'commercial-allowances'
 }
 
 export type ClientDocStatus = 'reading' | 'ready' | 'error'
@@ -513,12 +431,6 @@ export interface AppState {
   analysis: DocumentAnalysis | null
   /** Every PDF added in this session. The agent reads these, not a single upload. */
   documents: ClientDocument[]
-  /** True while stored project or request drawings are being restored into Documents. */
-  drawingsRestoring: boolean
-  /** Set when a stored drawing could not be copied back into Documents. */
-  drawingsRestoreError: string | null
-  /** True after the estimator removes the last PDF, so an empty Documents save is intentional. */
-  userClearedDocuments: boolean
   /** Human or agent statement of scale / unit system. Empty until someone sets it. */
   drawingScale: string
   lines: TakeoffLine[]
@@ -537,8 +449,6 @@ export interface AppState {
   openaiFileId: string | null
   /** Page pinned onto the next chat message. Not saved with the project. */
   chatPage: { fileId: string; fileName: string; pageNumber: number } | null
-  /** Geometry area pinned onto the next chat message. Not saved with the project. */
-  chatGeometry: import('./lib/geometrySelection').GeometrySelection | null
   /** Canvas lines pinned onto the next chat message. Not saved with the project. */
   chatLineIds: string[]
   projectContext: ProjectContext

@@ -17,6 +17,29 @@ function Screen({
   )
 }
 
+export function CardListSkeleton({ rows = 5, label = 'Loading' }: { rows?: number; label?: string }) {
+  return (
+    <Screen label={label} className="w-full max-w-[1400px] mx-auto space-y-3">
+      {Array.from({ length: rows }, (_, i) => (
+        <article key={i} className="rounded-2xl border border-black/5 bg-white px-4 py-4 sm:px-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+            <Skeleton className="h-12 w-12 shrink-0 rounded-xl" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-3 w-1/2" />
+              <Skeleton className="h-2 w-full" />
+            </div>
+            <div className="flex gap-2">
+              <Skeleton className="h-9 w-20" />
+              <Skeleton className="h-9 w-16" />
+            </div>
+          </div>
+        </article>
+      ))}
+    </Screen>
+  )
+}
+
 export function ProductChooserSkeleton() {
   return (
     <Screen label="Loading products" className="uq-page">
@@ -432,6 +455,22 @@ export function ProcessingSkeleton() {
       <Skeleton className="mx-auto h-10 w-10 rounded-full" />
       <Skeleton className="mx-auto h-4 w-40" />
       <Skeleton className="h-2 w-full" />
+    </Screen>
+  )
+}
+
+export function ViewerSkeleton() {
+  return (
+    <Screen label="Loading viewer" className="flex w-full max-w-sm flex-col gap-3">
+      <Skeleton className="mx-auto h-5 w-40" />
+      <Skeleton className="h-3 w-full" />
+      <Skeleton className="mx-auto h-3 w-4/5" />
+      <Skeleton className="mt-2 h-2 w-full" />
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-16 w-full" />
+      </div>
     </Screen>
   )
 }

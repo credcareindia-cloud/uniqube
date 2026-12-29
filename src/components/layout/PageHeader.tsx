@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, type ReactNode } from 'react'
-import { Bell, CheckCircle, AlertTriangle, Info, Clock, Loader, AlertCircle, Box, Power } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Bell, CheckCircle, AlertTriangle, Info, Clock, Loader, AlertCircle, Box, Power, Inbox } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
+import { useRBAC } from '@/contexts/RBACContext'
 import { useNotifications } from '@/hooks/useNotifications'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -25,9 +26,13 @@ export function PageHeader({
 }: PageHeaderProps) {
   const [showNotificationDropdown, setShowNotificationDropdown] = useState(false)
   const { logout } = useAuth()
+  const { hasPermission } = useRBAC()
   const { notifications, unreadCount, markAsRead } = useNotifications()
   const navigate = useNavigate()
+  const location = useLocation()
   const notificationRef = useRef<HTMLDivElement>(null)
+  const onRequests =
+    location.pathname.startsWith('/estimation/requests') || location.pathname.startsWith('/requests')
 
   const unreadNotifications = notifications.filter((n) => !n.read)
 
@@ -68,22 +73,23 @@ export function PageHeader({
 
   return (
     <div className={cn('shrink-0 bg-white', className)}>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
-      <div className="flex items-center justify-between gap-3 lg:contents">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
       {(title || subtitle) && (
-      <div className="min-w-0 lg:order-1 lg:shrink-0">
+      <div className="shrink-0">
         {title && (
-          <h1 className="text-[20px] font-semibold tracking-tight text-[var(--uq-ink)]">
+          <h1 className="text-[26px] sm:text-[30px] font-bold tracking-tight text-[var(--uq-ink)]">
             {title}
           </h1>
         )}
         {subtitle && (
-          <p className="text-sm text-[var(--uq-muted)] mt-1">{subtitle}</p>
+          <p className="text-sm text-[var(--uq-muted)] mt-1 font-medium">{subtitle}</p>
         )}
       </div>
       )}
 
-      <div className="flex items-center gap-2 sm:gap-3 flex-wrap shrink-0 ml-auto lg:order-3 lg:ml-0">
+      {leading && <div className="flex-1 min-w-0 w-full">{leading}</div>}
+
+      <div className="flex items-center gap-2 sm:gap-3 flex-wrap shrink-0 sm:ml-auto">
         {actions}
         {viewerProjectId && (
           <Button
@@ -92,6 +98,18 @@ export function PageHeader({
             <Box className="h-4 w-4" />
             Open 3D Viewer
           </Button>
+        )}
+
+        {hasPermission('estimate.view') && (
+          <button
+            type="button"
+            className={cn('uq-util-btn', onRequests && 'ring-2 ring-[var(--uq-ink)]/20')}
+            onClick={() => navigate('/estimation/requests')}
+            aria-label="Requests"
+            title="Requests"
+          >
+            <Inbox className="h-4 w-4" />
+          </button>
         )}
 
         <div className="relative" ref={notificationRef}>
@@ -108,7 +126,7 @@ export function PageHeader({
           </button>
 
           {showNotificationDropdown && (
-            <div className="absolute right-0 top-full mt-2 w-[min(20rem,calc(100vw-1.5rem))] bg-white rounded shadow-md border border-[var(--uq-line)] z-50">
+            <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-xl shadow-lg border border-slate-200 z-50">
               <div className="p-4 border-b border-slate-200 flex items-center justify-between">
                 <h3 className="font-semibold text-slate-900">Notifications</h3>
                 <button
@@ -172,9 +190,6 @@ export function PageHeader({
           <Power className="h-4 w-4" />
         </button>
       </div>
-      </div>
-
-      {leading && <div className="w-full min-w-0 lg:order-2 lg:flex-1">{leading}</div>}
       </div>
     </div>
   )
