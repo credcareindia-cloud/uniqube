@@ -43,7 +43,7 @@ export function EditProjectModal({
       
       if (normalizedStatus === 'ON_HOLD' || normalizedStatus === 'ONHOLD' || normalizedStatus === 'ON-HOLD') {
         normalizedStatus = 'ON_HOLD'
-      } else if (!['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED'].includes(normalizedStatus)) {
+      } else if (!['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'DEMO'].includes(normalizedStatus)) {
         normalizedStatus = 'ACTIVE'
       }
       
@@ -121,6 +121,7 @@ export function EditProjectModal({
               <option value="ACTIVE">Active</option>
               <option value="ON_HOLD">On Hold</option>
               <option value="COMPLETED">Completed</option>
+              <option value="DEMO">Demo</option>
               {/* <option value="CANCELLED">Cancelled</option> */}
             </select>
           </div>

@@ -652,6 +652,32 @@
   color: currentColor;
 }
 
+@layer components {
+  .uq-field {
+    display: block;
+    width: 100%;
+    height: 2.5rem;
+    padding: 0 0.75rem;
+    border: 1px solid rgba(1, 1, 39, 0.1);
+    border-radius: 0.75rem;
+    background: #fff;
+    color: var(--uq-ink);
+    font-size: 0.875rem;
+    outline: none;
+  }
+
+  .uq-field:focus {
+    border-color: var(--uq-orange);
+    box-shadow: 0 0 0 3px rgba(253, 170, 72, 0.25);
+  }
+
+  .uq-field:disabled {
+    background: #f4f5f8;
+    color: var(--uq-ink);
+    opacity: 1;
+  }
+}
+
 .uq-btn {
   background: var(--uq-yellow);
   color: var(--uq-ink);

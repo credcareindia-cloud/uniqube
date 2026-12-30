@@ -138,6 +138,7 @@ const statusConfig = {
   'ACTIVE': { label: 'Active', variant: "default" as const, icon: CheckCircle, color: '#3B82F6' },
   'ON_HOLD': { label: 'On Hold', variant: 'warning' as const, icon: Clock, color: '#F59E0B' },
   'COMPLETED': { label: 'Completed', variant: 'completed' as const, icon: CheckCircle, color: '#10B981' },
+  'DEMO': { label: 'Demo', variant: 'neutral' as const, icon: Package, color: '#0F766E' },
   // 'CANCELLED': { label: 'Cancelled', variant: 'warning' as const, icon: AlertCircle, color: '#EF4444' },
   // Model statuses (uppercase)
   'READY': { label: 'Ready', variant: 'completed' as const, icon: CheckCircle, color: '#10B981' },
@@ -149,6 +150,7 @@ const statusConfig = {
   'active': { label: 'Active', variant: "default" as const, icon: CheckCircle, color: '#3B82F6' },
   'on-hold': { label: 'On Hold', variant: 'warning' as const, icon: Clock, color: '#F59E0B' },
   'completed': { label: 'Completed', variant: 'completed' as const, icon: CheckCircle, color: '#10B981' },
+  'demo': { label: 'Demo', variant: 'neutral' as const, icon: Package, color: '#0F766E' },
   // 'cancelled': { label: 'Cancelled', variant: 'warning' as const, icon: AlertCircle, color: '#EF4444' },
   // Model statuses (lowercase)
   'ready': { label: 'Ready', variant: 'completed' as const, icon: CheckCircle, color: '#10B981' },

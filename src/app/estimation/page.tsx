@@ -85,12 +85,11 @@ export default function EstimationPickerPage() {
               <img
                 src={product.image}
                 alt=""
-                className="h-[168px] w-full rounded-[16px] object-cover sm:h-[150px]"
+                className="aspect-[16/9] w-full rounded-[16px] bg-[#eef0f4] object-contain"
               />
               <div className="px-2 pb-3 pt-3">
-                <h2 className="flex items-start gap-1.5 text-[13px] font-extrabold leading-snug tracking-wide text-[var(--uq-ink)]">
-                  <span className="text-[var(--uq-orange)]" aria-hidden>/</span>
-                  <span>{product.title}</span>
+                <h2 className="text-[13px] font-extrabold leading-snug tracking-wide text-[var(--uq-ink)]">
+                  {product.title}
                 </h2>
               </div>
             </Link>

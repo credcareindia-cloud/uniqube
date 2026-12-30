@@ -41,7 +41,7 @@ export interface Project {
   displayNumber?: number;
   name: string;
   description?: string;
-  status: 'active' | 'completed' | 'on-hold' | 'planning';
+  status: 'active' | 'completed' | 'on-hold' | 'planning' | 'demo';
   stage?: ProjectStage;
   buildSystem?: BuildSystem;
   product?: string | null;

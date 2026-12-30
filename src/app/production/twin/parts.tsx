@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
+import { BRAND_ASPECT, useBrandSign } from '../brandSign'
 import { plantNow, SHED_LENGTH, SHED_WIDTH, type ShedId } from '../plant'
 
 /* ---------- shared materials and geometry ---------- */
@@ -516,7 +517,9 @@ export type ShellRefs = Record<ShedId, THREE.Group | null>
 
 export function ShedShell({ id, name, shells, onOpen }: { id: ShedId; name: string; shells: RefObject<ShellRefs>; onOpen: () => void }) {
   const floorText = usePaintedText(name.toUpperCase(), '#8b93a1')
-  const sign = usePaintedText('UNIQUBE', '#10103f', 1024, 200)
+  const sign = useBrandSign()
+  const signWidth = 5.2
+  const signHeight = signWidth / BRAND_ASPECT
   return (
     <group
       onClick={(event: ThreeEvent<MouseEvent>) => {
@@ -543,8 +546,8 @@ export function ShedShell({ id, name, shells, onOpen }: { id: ShedId; name: stri
         <Boxes items={FULL_WALLS} m={MAT.wall} shadow={false} pickable={false} />
         <Boxes items={ROOF} m={MAT.roof} shadow={false} pickable={false} />
         <Boxes items={SKYLIGHTS} m={MAT.skylight} shadow={false} pickable={false} />
-        <mesh material={sign} raycast={noRaycast} position={[0, 4.6, HALF + 0.24]}>
-          <planeGeometry args={[11, 2.1]} />
+        <mesh material={sign} raycast={noRaycast} position={[0, 3.45, HALF + 0.24]}>
+          <planeGeometry args={[signWidth, signHeight]} />
         </mesh>
       </group>
     </group>

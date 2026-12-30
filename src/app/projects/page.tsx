@@ -1,6 +1,6 @@
 ﻿import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Package, Box, Eye, Layers, Activity, Calendar, CheckCircle2, Ban, LayoutGrid } from 'lucide-react'
+import { Plus, Package, Box, Eye, Layers, Activity, Calendar, CheckCircle2, Ban, LayoutGrid, Presentation } from 'lucide-react'
 import { CardListSkeleton } from '@/components/ui/Skeletons'
 import { ModelCreation } from '@/components/projects/ModelCreation'
 import { MultiFileModelCreation } from '@/components/projects/MultiFileModelCreation'
@@ -11,7 +11,7 @@ import { authenticatedFetch } from '@/utils/authenticatedFetch'
 import { getApiUrl } from '@/config/api'
 import { PRODUCTS, productById, readProjectProduct, rememberProduct, type ProductId } from '@/products'
 
-type FilterStatus = 'all' | 'active' | 'completed' | 'planning' | 'cancelled'
+type FilterStatus = 'all' | 'active' | 'completed' | 'planning' | 'cancelled' | 'demo'
 
 const BUILD_SYSTEM_PILL: Record<BuildSystem, { label: string; hint: string; className: string }> = {
   LGS: {
@@ -39,7 +39,7 @@ export default function ProjectsPage() {
   const searchQuery = searchParams.get('q') || ''
   const statusParam = (searchParams.get('status') || '').toLowerCase()
   const filterStatus: FilterStatus =
-    statusParam === 'active' || statusParam === 'completed' || statusParam === 'planning' || statusParam === 'cancelled'
+    statusParam === 'active' || statusParam === 'completed' || statusParam === 'planning' || statusParam === 'cancelled' || statusParam === 'demo'
       ? statusParam
       : 'all'
   const selectedProduct = productById(searchParams.get('product'))?.id ?? null
@@ -133,6 +133,7 @@ export default function ProjectsPage() {
       case 'planning':
       case 'cancelled':
       case 'on-hold':
+      case 'demo':
         return kebab
       default:
         return 'planning'
@@ -164,10 +165,11 @@ export default function ProjectsPage() {
       if (status === 'active') counts.active += 1
       else if (status === 'completed') counts.completed += 1
       else if (status === 'cancelled') counts.cancelled += 1
+      else if (status === 'demo') counts.demo += 1
       else counts.planning += 1
       return counts
     },
-    { all: 0, active: 0, planning: 0, completed: 0, cancelled: 0 },
+    { all: 0, active: 0, planning: 0, completed: 0, cancelled: 0, demo: 0 },
   )
 
   const setStatusFilter = (nextStatus: FilterStatus) => {
@@ -215,6 +217,7 @@ export default function ProjectsPage() {
             { key: 'planning', label: 'Planning', icon: Calendar, count: statusCounts.planning, hint: 'Includes on-hold' },
             { key: 'completed', label: 'Completed', icon: CheckCircle2, count: statusCounts.completed },
             { key: 'cancelled', label: 'Cancelled', icon: Ban, count: statusCounts.cancelled },
+            { key: 'demo', label: 'Demo', icon: Presentation, count: statusCounts.demo },
           ] as const
         ).map((filter) => {
           const Icon = filter.icon
@@ -301,8 +304,10 @@ export default function ProjectsPage() {
                                   : s === 'completed'
                                     ? 'bg-slate-100 text-slate-600'
                                     : s === 'planning'
-                                      ? 'bg-[var(--uq-yellow-soft)] text-[var(--uq-ink)] border border-[var(--uq-yellow)]/40'
-                                      : 'bg-red-50 text-red-700'
+                                  ? 'bg-[var(--uq-yellow-soft)] text-[var(--uq-ink)] border border-[var(--uq-yellow)]/40'
+                                  : s === 'demo'
+                                    ? 'bg-teal-50 text-teal-800 border border-teal-100'
+                                    : 'bg-red-50 text-red-700'
                               }`}
                             >
                               {s === 'on-hold' ? 'On hold' : s}

@@ -12,7 +12,7 @@ export type ProductCard = {
 export const PRODUCTS: ProductCard[] = [
   { id: 'warehouse', title: 'Warehouse', image: '/products/warehouse.jpg' },
   { id: 'modular', title: 'Modular building', image: '/products/modular.jpg' },
-  { id: 'pods', title: 'POD (bath and kitchen)', image: '/products/pods.jpg' },
+  { id: 'pods', title: 'POD', image: '/products/pods.jpg' },
   { id: 'lgs', title: 'LGS structure', image: '/products/lgs.jpg' },
   { id: 'precast-hybrid', title: 'Precast/hybrid structure', image: '/products/precast-hybrid.jpg' },
   { id: 'facade', title: 'Facade', image: '/products/facade.jpg' },

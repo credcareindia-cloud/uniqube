@@ -8,7 +8,7 @@ function normalizeStatus(status?: string) {
   if (!status) return 'planning'
   const kebab = status.toString().trim().toLowerCase().replace(/[_\s]+/g, '-')
   if (kebab === 'onhold') return 'on-hold'
-  if (kebab === 'active' || kebab === 'completed' || kebab === 'planning' || kebab === 'cancelled' || kebab === 'on-hold') {
+  if (kebab === 'active' || kebab === 'completed' || kebab === 'planning' || kebab === 'cancelled' || kebab === 'on-hold' || kebab === 'demo') {
     return kebab
   }
   return 'planning'
@@ -48,6 +48,7 @@ export default function AnalyticsPage() {
       planning: 0,
       completed: 0,
       cancelled: 0,
+      demo: 0,
       tenders: 0,
       live: 0,
       withModel: 0,
@@ -59,6 +60,7 @@ export default function AnalyticsPage() {
       if (status === 'active') counts.active += 1
       else if (status === 'completed') counts.completed += 1
       else if (status === 'cancelled') counts.cancelled += 1
+      else if (status === 'demo') counts.demo += 1
       else counts.planning += 1
       if ((project.stage ?? 'PROJECT') === 'TENDER') counts.tenders += 1
       else counts.live += 1
@@ -98,12 +100,11 @@ export default function AnalyticsPage() {
               <img
                 src={product.image}
                 alt=""
-                className="h-[168px] w-full rounded-[16px] object-cover sm:h-[150px]"
+                className="aspect-[16/9] w-full rounded-[16px] bg-[#eef0f4] object-contain"
               />
               <div className="px-2 pb-3 pt-3 flex items-start justify-between gap-3">
-                <h2 className="flex items-start gap-1.5 text-[13px] font-extrabold leading-snug tracking-wide text-[var(--uq-ink)]">
-                  <span className="text-[var(--uq-orange)]" aria-hidden>/</span>
-                  <span>{product.title}</span>
+                <h2 className="text-[13px] font-extrabold leading-snug tracking-wide text-[var(--uq-ink)]">
+                  {product.title}
                 </h2>
                 <span className="shrink-0 rounded-full bg-[var(--uq-ink)] px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
                   {product.count}
@@ -125,6 +126,7 @@ export default function AnalyticsPage() {
     { label: 'Active', value: stats.active },
     { label: 'Planning', value: stats.planning },
     { label: 'Completed', value: stats.completed },
+    { label: 'Demo', value: stats.demo },
     { label: 'Tenders', value: stats.tenders },
     { label: 'Live jobs', value: stats.live },
   ]
@@ -134,6 +136,7 @@ export default function AnalyticsPage() {
     { label: 'Planning', value: stats.planning, tone: 'bg-[var(--uq-yellow)]' },
     { label: 'Completed', value: stats.completed, tone: 'bg-slate-400' },
     { label: 'Cancelled', value: stats.cancelled, tone: 'bg-red-400' },
+    { label: 'Demo', value: stats.demo, tone: 'bg-teal-600' },
   ]
 
   return (

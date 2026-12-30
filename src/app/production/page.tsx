@@ -27,7 +27,7 @@ import {
   type ShedId,
   type Stage,
 } from './plant'
-import { STATUS, worstStatus } from './status'
+import { STATUS } from './status'
 import { FactoryTwin, type Feeds } from './twin/FactoryTwin'
 
 const TOUR_SECONDS = 8
@@ -193,12 +193,11 @@ function Header({ shed, onShed }: { shed: Shed | null; onShed: (shed: ShedId | n
               aria-current={active ? 'page' : undefined}
               onClick={() => onShed(row.id)}
               className={cn(
-                'inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] font-semibold',
+                'inline-flex shrink-0 items-center rounded-lg px-3 py-1.5 text-[13px] font-semibold',
                 active ? 'bg-[var(--uq-ink)] text-white' : 'text-[var(--uq-ink)] hover:bg-white',
                 FOCUS,
               )}
             >
-              {row.id && <span className={cn('h-2 w-2 rounded-full', STATUS[worstStatus(plant, row.id)].dot)} aria-hidden />}
               {row.name}
             </button>
           )
@@ -301,7 +300,6 @@ function ShedPanel({ shed, onMachine }: { shed: Shed; onMachine: (machine: strin
           return (
             <li key={machine.id}>
               <button type="button" onClick={() => onMachine(machine.id)} className={cn('-mx-2 flex w-[calc(100%+16px)] items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-[#f4f5f8]', FOCUS)}>
-                <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', STATUS[state.status].dot)} aria-hidden />
                 <span className="min-w-0 flex-1 text-[13.5px] font-medium text-[var(--uq-ink)]">{machine.name}</span>
                 <span className="shrink-0 text-[12.5px] text-[var(--uq-muted)]">{STATUS[state.status].label}</span>
               </button>

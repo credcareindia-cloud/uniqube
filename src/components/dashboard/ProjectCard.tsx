@@ -52,6 +52,12 @@ const statusConfig = {
     icon: Package,
     bar: 'bg-[var(--uq-orange)]',
   },
+  demo: {
+    variant: 'secondary' as const,
+    label: 'Demo',
+    icon: Package,
+    bar: 'bg-teal-600',
+  },
 }
 
 function initials(name: string) {
@@ -65,7 +71,7 @@ function normalizeStatus(s?: string) {
   if (!s) return 'planning'
   const kebab = s.toString().trim().toLowerCase().replace(/[_\s]+/g, '-')
   if (kebab === 'onhold') return 'on-hold'
-  if (kebab === 'active' || kebab === 'completed' || kebab === 'planning' || kebab === 'on-hold') {
+  if (kebab === 'active' || kebab === 'completed' || kebab === 'planning' || kebab === 'on-hold' || kebab === 'demo') {
     return kebab
   }
   return 'planning'

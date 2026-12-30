@@ -27,7 +27,8 @@ import ConnectAuthorizePage from '@/app/connect/authorize/page'
 import './App.css'
 
 // Carries the 3D factory, so it only loads when opened.
-const ProductionPage = lazy(() => import('@/app/production/page'))
+const ProductionPage = lazy(() => import('@/app/production/entry'))
+const DesigningPage = lazy(() => import('@/app/production/design/page'))
 
 function withLayout(page: ReactNode) {
   return (
@@ -58,6 +59,7 @@ function App() {
             <Route path="/modeling/*" element={<Navigate to="/estimation" replace />} />
             <Route path="/connect/authorize" element={<ProtectedRoute><ConnectAuthorizePage /></ProtectedRoute>} />
             <Route path="/production" element={withLayout(<PermissionGate permission="production"><Suspense fallback={<p className="p-6 text-sm text-[var(--uq-muted)]" role="status">Loading the factory…</p>}><ProductionPage /></Suspense></PermissionGate>)} />
+            <Route path="/production/design" element={withLayout(<PermissionGate permission="production"><Suspense fallback={<p className="p-6 text-sm text-[var(--uq-muted)]" role="status">Loading the design tools…</p>}><DesigningPage /></Suspense></PermissionGate>)} />
             <Route path="/analytics" element={withLayout(<PermissionGate permission="projects.view"><AnalyticsPage /></PermissionGate>)} />
             <Route path="/projects" element={withLayout(<PermissionGate permission="projects.view"><ProjectsPage /></PermissionGate>)} />
             <Route path="/projects/:id" element={withLayout(<PermissionGate permission="projects.view"><ProjectDetailPage /></PermissionGate>)} />

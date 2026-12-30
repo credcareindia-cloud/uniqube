@@ -43,6 +43,7 @@ export function Sidebar() {
   const onEstimation = location.pathname.startsWith('/estimation') && !onRequests
   const onAnalytics = location.pathname.startsWith('/analytics')
   const onProduction = location.pathname.startsWith('/production')
+  const onDesigning = location.pathname.startsWith('/production/design')
   const onSettings = location.pathname.startsWith('/settings') || location.pathname.startsWith('/profile') || location.pathname.startsWith('/admin')
 
   const [projectsOpen, setProjectsOpen] = useState(onProjects)
@@ -227,7 +228,7 @@ export function Sidebar() {
                 setProductionOpen((open) => !open)
                 navigate('/production')
               }}
-              className={cn('uq-nav-item', onProduction && !searchParams.get('shed') && 'uq-nav-item-active')}
+              className={cn('uq-nav-item', onProduction && !onDesigning && !searchParams.get('shed') && 'uq-nav-item-active')}
               aria-expanded={productionOpen}
             >
               <Factory className="h-[16px] w-[16px] shrink-0" />
@@ -241,11 +242,18 @@ export function Sidebar() {
                     key={shed.id}
                     type="button"
                     onClick={() => navigate(`/production?shed=${shed.id}`)}
-                    className={cn('uq-nav-item uq-nav-item-nested', onProduction && searchParams.get('shed') === shed.id && 'uq-nav-item-active')}
+                    className={cn('uq-nav-item uq-nav-item-nested', onProduction && !onDesigning && searchParams.get('shed') === shed.id && 'uq-nav-item-active')}
                   >
                     <span className="uq-nav-label truncate">{shed.name}</span>
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => navigate('/production/design')}
+                  className={cn('uq-nav-item uq-nav-item-nested', onDesigning && 'uq-nav-item-active')}
+                >
+                  <span className="uq-nav-label truncate">Designing</span>
+                </button>
               </div>
             )}
           </div>

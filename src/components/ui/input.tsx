@@ -11,7 +11,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <input
         type={type}
         className={cn(
-          "uq-field disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-[var(--uq-offwhite)] file:border-0 file:bg-transparent file:text-sm file:font-medium",
+          "uq-field flex h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm text-[var(--uq-ink)] outline-none transition placeholder:text-[var(--uq-muted)] focus:border-[var(--uq-orange)] focus:ring-2 focus:ring-[var(--uq-orange)]/25 disabled:cursor-default disabled:bg-[#f4f5f8] disabled:text-[var(--uq-ink)] disabled:opacity-100 file:border-0 file:bg-transparent file:text-sm file:font-medium",
           className
         )}
         ref={ref}

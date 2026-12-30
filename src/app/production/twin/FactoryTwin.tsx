@@ -1,20 +1,24 @@
 import { Component, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { CameraControls, Html } from '@react-three/drei'
+import { CameraControls } from '@react-three/drei'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { cn } from '@/lib/utils'
 import {
   CAMERAS,
+  duration,
   machineById,
   machinesOf,
   shedById,
   SHEDS,
+  STAGES,
   usePlant,
   type Camera,
+  type Machine,
+  type MachineState,
   type ShedId,
 } from '../plant'
 import { STATUS, worstStatus } from '../status'
+import { Callout } from './Callout'
 import { ShedShell, type ShellRefs } from './parts'
 import { CncShed, PanelShed, PodShed, PrecastShed, Yard } from './sheds'
 
@@ -197,27 +201,36 @@ function ShedLabels({ onShed }: { onShed: (shed: ShedId) => void }) {
     <>
       {SHEDS.map((shed) => {
         const output = plant.output[shed.id]
-        const status = worstStatus(plant, shed.id)
         return (
-          <Html key={shed.id} position={[shed.at[0], 9.6, shed.at[1]]} center zIndexRange={[20, 0]}>
-            <button
-              type="button"
-              onClick={() => onShed(shed.id)}
-              className="flex items-center gap-2.5 whitespace-nowrap rounded-xl bg-[var(--uq-ink)] px-3 py-2 text-left text-white shadow-lg transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--uq-orange)]"
-            >
-              <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', STATUS[status].dot)} aria-label={STATUS[status].label} />
-              <span>
-                <span className="block text-[13px] font-semibold leading-tight">{shed.name}</span>
-                <span className="block text-[12px] leading-tight text-white/75 tabular-nums">
-                  {output.made} of {output.plan} {shed.unit}
-                </span>
-              </span>
-            </button>
-          </Html>
+          <Callout
+            key={shed.id}
+            at={[shed.at[0], 7.5, shed.at[1]]}
+            leader={28}
+            title={shed.name}
+            detail={`${output.made} of ${output.plan} ${shed.unit}`}
+            plainDetail
+            status={worstStatus(plant, shed.id)}
+            onClick={() => onShed(shed.id)}
+          />
         )
       })}
     </>
   )
+}
+
+/** The second line of a machine's tag: why it stopped, or its cycle time against target. */
+function machineDetail(machine: Machine, state: MachineState) {
+  if (state.status === 'stopped') return `Stopped ${duration(state.stoppedFor ?? 0)}, ${(state.note ?? '').toLowerCase()}`
+  const stage = STAGES.find((row) => row.id === machine.stage)
+  if (!stage) return STATUS[state.status].label
+  if (state.status === 'slow') return `${duration(stage.avg)}, ${duration(stage.avg - stage.target)} over target`
+  return `${duration(stage.avg)} / ${duration(stage.target)} target`
+}
+
+/** The tag carries the step number, so "Phase 2, assembly" reads as "Assembly". */
+function machineTitle(name: string) {
+  const short = name.replace(/^Phase \d+, /, '')
+  return short[0].toUpperCase() + short.slice(1)
 }
 
 function MachineLabels({ shed, onMachine }: { shed: ShedId; onMachine: (machine: string) => void }) {
@@ -226,23 +239,19 @@ function MachineLabels({ shed, onMachine }: { shed: ShedId; onMachine: (machine:
   return (
     <>
       {machinesOf(shed).map((machine, i) => {
-        const status = plant.machines[machine.id].status
+        const state = plant.machines[machine.id]
         return (
-          <Html
+          <Callout
             key={machine.id}
-            position={[place.at[0] + machine.at[0], i % 2 ? 4.7 : 3.3, place.at[1] + machine.at[1]]}
-            center
-            zIndexRange={[20, 0]}
-          >
-            <button
-              type="button"
-              onClick={() => onMachine(machine.id)}
-              className="flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-white px-2 py-1 text-left text-[12px] font-semibold leading-tight text-[var(--uq-ink)] shadow-md hover:bg-[var(--uq-yellow-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--uq-orange)]"
-            >
-              <span className={cn('h-2 w-2 shrink-0 rounded-full', STATUS[status].dot)} aria-label={STATUS[status].label} />
-              {machine.name}
-            </button>
-          </Html>
+            at={[place.at[0] + machine.at[0], 2, place.at[1] + machine.at[1]]}
+            leader={machine.stage && i % 2 ? 96 : 32}
+            hangLeft={machine.at[0] > 14}
+            code={machine.stage && String(i + 1).padStart(2, '0')}
+            title={machineTitle(machine.name)}
+            detail={machineDetail(machine, state)}
+            status={state.status}
+            onClick={() => onMachine(machine.id)}
+          />
         )
       })}
     </>
